@@ -20,6 +20,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cerrno>
+#include <cstdio>
 #include <cstring>
 #include <initializer_list>
 #include <linux/futex.h>
@@ -345,6 +346,24 @@ bool read_guest(uint64_t addr, void* out, size_t n) {
          static_cast<ssize_t>(n);
 }
 
+// BRK's immediate distinguishes guest runtime traps that share a signal and address.
+// Record only diagnostic metadata; the signal continues through the usual fatal path.
+int breakpoint_immediate(uint64_t pc) {
+  uint32_t instruction;
+  if (!read_guest(pc, &instruction, sizeof instruction) || (instruction & 0xffe0001f) != 0xd4200000) return -1;
+  return (instruction >> 5) & 0xffff;
+}
+
+void log_host_pauth_state() {
+  unsigned long caps = getauxval(AT_HWCAP);
+  logf("  host HWCAP_PACA %d HWCAP_PACG %d", !!(caps & HWCAP_PACA), !!(caps & HWCAP_PACG));
+  if (caps & HWCAP_PACA) {
+    int mask = prctl(PR_PAC_GET_ENABLED_KEYS, 0UL, 0UL, 0UL, 0UL);
+    if (mask < 0) logf("  host thread address-authentication enable mask unavailable (errno %d)", errno);
+    else logf("  host thread address-authentication enable mask %#x", static_cast<unsigned>(mask));
+  }
+}
+
 // A C string of the guest's, for the log: up to cap - 1 bytes, as far as it can be read.
 void read_guest_string(uint64_t addr, char* out, size_t cap) {
   size_t n = 0;
@@ -363,14 +382,12 @@ void read_guest_string(uint64_t addr, char* out, size_t cap) {
     if (*c == '\n') *c = ' ';
 }
 
-}  // namespace
-
 // What the process's libraries left for the crash reporter: each image of the shared cache
 // may have a __crash_info section (crashreporter_annotations_t: a version, then pointers to
 // a message, a signature, a backtrace and a second message), where abort(), assertions,
 // the Swift runtime, libdispatch and others put the reason before they stop the process.
 // On a phone the reason is in the crash log; here it is logged with the fault.
-void log_crash_messages(uint64_t breakpoint_pc) {
+void log_guest_crash_info(uint64_t breakpoint_pc, char* location, size_t capacity) {
   const uint64_t base = loader::g_cache.base;
   uint32_t images[2];  // imagesOffset, imagesCount
   if (!base || !read_guest(base + 0x1c0, images, sizeof images) || images[1] > 20000) return;
@@ -382,11 +399,14 @@ void log_crash_messages(uint64_t breakpoint_pc) {
     static uint8_t cmds[1u << 16];
     const uint32_t size = std::min<uint32_t>(mh[5], sizeof cmds);
     if (!read_guest(info.address + sizeof mh, cmds, size)) continue;
+    const uint8_t* uuid = nullptr;
+    bool contains_breakpoint = false;
     for (uint32_t at = 0, k = 0; k < mh[4] && at + 8 <= size; ++k) {
       uint32_t cmd, len;
       memcpy(&cmd, cmds + at, 4);
       memcpy(&len, cmds + at + 4, 4);
       if (len < 8 || len > size - at) break;
+      if (cmd == 0x1b && len == 24) uuid = cmds + at + 8;  // LC_UUID
       if (cmd == 0x19 && len >= 72) {  // LC_SEGMENT_64, its sections after 72 bytes, 80 each
         if (breakpoint_pc) {
           uint64_t vmaddr, vmsize;
@@ -394,12 +414,8 @@ void log_crash_messages(uint64_t breakpoint_pc) {
           memcpy(&vmaddr, cmds + at + 24, sizeof vmaddr);
           memcpy(&vmsize, cmds + at + 32, sizeof vmsize);
           memcpy(&initprot, cmds + at + 60, sizeof initprot);
-          if ((initprot & PROT_EXEC) && breakpoint_pc >= vmaddr && breakpoint_pc - vmaddr < vmsize) {
-            char path[1024];
-            read_guest_string(base + info.path_offset, path, sizeof path);
-            if (path[0]) logf("  breakpoint image: %s (image base %#llx)", path, (unsigned long long)info.address);
-            breakpoint_pc = 0;
-          }
+          if ((initprot & PROT_EXEC) && breakpoint_pc >= vmaddr && breakpoint_pc - vmaddr < vmsize)
+            contains_breakpoint = true;
         }
         uint32_t nsects;
         memcpy(&nsects, cmds + at + 64, 4);
@@ -422,8 +438,32 @@ void log_crash_messages(uint64_t breakpoint_pc) {
       }
       at += len;
     }
+    if (contains_breakpoint) {
+      char path[1024];
+      read_guest_string(base + info.path_offset, path, sizeof path);
+      if (path[0]) logf("  breakpoint image: %s (image base %#llx)", path, (unsigned long long)info.address);
+      if (path[0] && breakpoint_pc >= info.address) {
+        const char* name = strrchr(path, '/');
+        snprintf(location, capacity, "%s+0x%llx", name ? name + 1 : path,
+                 (unsigned long long)(breakpoint_pc - info.address));
+      }
+      if (uuid) {
+        static constexpr char hex[] = "0123456789abcdef";
+        char text[33] = {};
+        for (size_t j = 0; j < 16; ++j) {
+          text[2 * j] = hex[uuid[j] >> 4];
+          text[2 * j + 1] = hex[uuid[j] & 15];
+        }
+        logf("  image UUID: %s", text);
+      }
+      breakpoint_pc = 0;
+    }
   }
 }
+
+}  // namespace
+
+void log_crash_messages() { log_guest_crash_info(0, nullptr, 0); }
 
 namespace {
 
@@ -501,7 +541,19 @@ void crash_report(int sig, siginfo_t* si, ucontext_t* uc, const char* why) {
          (unsigned long long)(i + 2 < 31 ? m.regs[i + 2] : 0), i + 3,
          (unsigned long long)(i + 3 < 31 ? m.regs[i + 3] : 0));
   log_guest_frames(m.regs[29]);
-  log_crash_messages(sig == SIGTRAP ? m.pc : 0);
+  if (sig == SIGTRAP) {
+    int immediate = breakpoint_immediate(m.pc);
+    char location[160], detail[32] = {};
+    snprintf(location, sizeof location, "pc %#llx", (unsigned long long)m.pc);
+    if (immediate >= 0) {
+      snprintf(detail, sizeof detail, ", BRK #0x%x", static_cast<unsigned>(immediate));
+      log_host_pauth_state();
+    }
+    log_guest_crash_info(m.pc, location, sizeof location);
+    logf("ikernel: fatal guest breakpoint (%s pid %d): %s%s", g_exe_path, proc::self_pid(), location, detail);
+  } else {
+    log_crash_messages();
+  }
 }
 
 // Apple implementation-defined system registers some cache code touches; emulated

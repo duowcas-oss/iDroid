@@ -87,8 +87,18 @@ final class Kernel {
             cmd.add("--panel-port");
             cmd.add(String.valueOf(port));
         }
-        cmd.addAll(extra);
         java.util.List<String> program = lines(new File(home, "ikernel.run"));
+        if (phone && (program.isEmpty() || program.get(0).equals("/sbin/launchd"))
+                && useDynamicMethodCache(c, home)) {
+            // -e reaches the initial launchd. --guest-env reaches later spawn/exec calls.
+            String option = "OBJC_DISABLE_PREOPTIMIZED_CACHES=YES";
+            if (!setsEnv(extra, "-e", "OBJC_DISABLE_PREOPTIMIZED_CACHES="))
+                java.util.Collections.addAll(cmd, "-e", option);
+            if (!setsEnv(extra, "--guest-env", "OBJC_DISABLE_PREOPTIMIZED_CACHES="))
+                java.util.Collections.addAll(cmd, "--guest-env", option);
+            Log.i(TAG, "selecting dynamic Objective-C method caches after the 24B156 startup failure");
+        }
+        cmd.addAll(extra);
         if (program.isEmpty()) cmd.add("/sbin/launchd"); else cmd.addAll(program);
         try {
             process = new ProcessBuilder(cmd)
@@ -144,13 +154,8 @@ final class Kernel {
      */
     static String why(Context c) {
         File log = new File(home(c), "ikernel.log");
-        final int tail = 64 * 1024;
-        try (java.io.RandomAccessFile f = new java.io.RandomAccessFile(log, "r")) {
-            long from = Math.max(0, f.length() - tail);
-            f.seek(from);
-            byte[] b = new byte[(int) (f.length() - from)];
-            f.readFully(b);
-            String[] lines = new String(b, java.nio.charset.StandardCharsets.UTF_8).split("\n");
+        try {
+            String[] lines = logTail(log).split("\n");
             String recent = null;
             for (int i = lines.length - 1; i >= 0; i--) {
                 String line = lines[i].trim();
@@ -160,6 +165,15 @@ final class Kernel {
                     continue;
                 // The system's own end is launchd's: a daemon that aborted and was started again
                 // before it says nothing of why this boot stopped.
+                if (line.equals("ikernel: pid 1 (/sbin/launchd) exits, status 0x5")
+                        || line.equals("ikernel: pid 1 (/sbin/launchd) exits, status 0x85")) {
+                    final String prefix = "ikernel: fatal guest breakpoint (/sbin/launchd pid 1): ";
+                    for (int j = i - 1; j >= 0; j--) {
+                        String detail = lines[j].trim();
+                        if (detail.startsWith(prefix))
+                            return c.getString(R.string.init_breakpoint, shorten(detail.substring(prefix.length())));
+                    }
+                }
                 if (line.contains("launchd") || line.contains("pid 1 "))
                     return shorten(line);
                 if (recent == null) recent = line;
@@ -174,6 +188,43 @@ final class Kernel {
 
     private static String shorten(String line) {
         return line.length() > 200 ? line.substring(0, 200) : line;
+    }
+
+    private static String logTail(File log) throws IOException {
+        try (java.io.RandomAccessFile f = new java.io.RandomAccessFile(log, "r")) {
+            long end = f.length(), start = Math.max(0, end - 64 * 1024);
+            f.seek(start);
+            byte[] bytes = new byte[(int) (end - start)];
+            f.readFully(bytes);
+            return new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
+        }
+    }
+
+    private static boolean setsEnv(java.util.List<String> args, String flag, String name) {
+        for (int i = 0; i + 1 < args.size(); i++)
+            if (args.get(i).equals(flag) && args.get(i + 1).startsWith(name)) return true;
+        return false;
+    }
+
+    // Only this firmware build has been symbolicated. Preserve its choice across successful
+    // starts, since each boot replaces ikernel.log. A different guest build uses its default.
+    private static boolean useDynamicMethodCache(Context c, File home) {
+        if (!Device.PHONE.build.equals("24B156")) return false;
+        android.content.SharedPreferences prefs = c.getSharedPreferences("boot-compat", Context.MODE_PRIVATE);
+        if (prefs.getBoolean("dynamic-method-cache-24B156", false)) return true;
+        File log = new File(home, "ikernel.log");
+        if (!log.isFile()) return false;
+        try {
+            String tail = logTail(log);
+            if (!tail.contains("guest breakpoint (brk) (/sbin/launchd pid 1): signal 5 code 1 pc 0x18041f014 lr 0x18041e4cc ")
+                    || !tail.contains("breakpoint image: /usr/lib/libobjc.A.dylib (image base 0x180404000)")
+                    || !tail.contains("ikernel: pid 1 (/sbin/launchd) exits, status 0x5\n")) return false;
+            prefs.edit().putBoolean("dynamic-method-cache-24B156", true).apply();
+            return true;
+        } catch (IOException e) {
+            Log.w(TAG, "cannot check the previous launchd failure", e);
+            return false;
+        }
     }
 
     /**

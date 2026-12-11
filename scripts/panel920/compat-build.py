@@ -11,6 +11,8 @@ import tempfile
 import zipfile
 
 PACKAGE = 'dev.matepanel.compat'
+VERSION_CODE = '2'
+VERSION_NAME = '0.5-panel920.2'
 OFFICIAL_HASH = '6e5079828526072a94c3fdef3dc7671f366d9bcd2f9b557ef8b2d9fefd0860c8'
 NATIVE = 'lib/arm64-v8a/'
 NOTICE = """Panel 920, an independent experimental Android build based on iDroid v0.5
@@ -19,6 +21,8 @@ Upstream git commit: 45d4d3555579f8559c50af30fed0b27c101c5cef
 Changes, 2026-12-12: phone GPU probing and per-application rendering,
 CPU desktop selection, crash diagnostics, package identity, launcher and boot
 art, display channels and independent test signing.
+Panel 920 revision 2 retries the recorded libobjc failure with preoptimized
+method caches disabled, and reports the fatal guest breakpoint in its startup error.
 The stock firmware download and installation code is retained from upstream.
 The developer of this fork signed this test package independently of upstream.
 Full license and component notices are in LICENSE and NOTICES.txt.
@@ -123,7 +127,7 @@ def build(args):
         apk, res = stage / 'base.apk', stage / 'resources.zip'
         run(bt / 'aapt2', 'compile', '--dir', app / 'res', '-o', res)
         run(bt / 'aapt2', 'link', '--debug-mode', '-o', apk, '-I', jar, '--manifest', app / 'AndroidManifest.xml',
-            '--java', gen, '--version-code', '1', '--version-name', '0.5-panel920.1', res)
+            '--java', gen, '--version-code', VERSION_CODE, '--version-name', VERSION_NAME, res)
         run('javac', '--release', '8', '-Xlint:-options', '-cp', jar, '-d', classes,
             *sorted((app / 'src').rglob('*.java')), *gen.rglob('*.java'))
         run(bt / 'd8', '--lib', jar, '--min-api', '26', '--output', dex, *sorted(classes.rglob('*.class')))
@@ -162,13 +166,14 @@ def build(args):
         run(bt / 'apksigner', 'verify', '--verbose', '--print-certs', args.out)
         run(bt / 'zipalign', '-c', '-P', '16', '4', args.out)
         badge = run(bt / 'aapt2', 'dump', 'badging', args.out, capture_output=True, text=True).stdout
-        for required in [f"package: name='{PACKAGE}'", "application-label:'Panel 920'", "native-code: 'arm64-v8a'"]:
+        identity = f"package: name='{PACKAGE}' versionCode='{VERSION_CODE}' versionName='{VERSION_NAME}'"
+        for required in [identity, "application-label:'Panel 920'", "native-code: 'arm64-v8a'"]:
             if required not in badge:
                 raise ValueError(f'Invalid APK metadata: {required!r}')
         resources = run(bt / 'aapt2', 'dump', 'resources', args.out, capture_output=True, text=True).stdout
-        for resource in ('string/gpu_check_only', 'string/gpu_phone_apps'):
+        for resource in ('string/gpu_check_only', 'string/gpu_phone_apps', 'string/init_breakpoint'):
             if resource not in resources:
-                raise ValueError(f'GPU setup resource missing: {resource}')
+                raise ValueError(f'Compatibility resource missing: {resource}')
         # Verify the signed archive against the seed, not just the staging directory.
         with zipfile.ZipFile(args.official_apk) as seed, zipfile.ZipFile(args.out) as final:
             if final.testzip() is not None or len(set(final.namelist())) != len(final.namelist()):
@@ -181,9 +186,13 @@ def build(args):
                         raise ValueError(f'Unexpected packaged content: {name}')
             code = final.read('classes.dex')
             for marker in (b'Ldev/matepanel/compat/MainActivity;', b'@dev.matepanel.compat.gpu',
-                           b'phone-apps', b'gpu-host: trying phone apps-only profile on the system driver'):
+                           b'phone-apps', b'gpu-host: trying phone apps-only profile on the system driver',
+                           b'OBJC_DISABLE_PREOPTIMIZED_CACHES=YES',
+                           b'ikernel: fatal guest breakpoint (/sbin/launchd pid 1): '):
                 if marker not in code:
                     raise ValueError(f'Expected compatibility code missing from DEX: {marker!r}')
+            if b'ikernel: fatal guest breakpoint (' not in final.read(NATIVE + 'libikernel.so'):
+                raise ValueError('Missing native startup diagnostics')
         print(f'{digest(args.out.read_bytes())}  {args.out.name}')
 
 

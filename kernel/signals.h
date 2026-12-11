@@ -89,8 +89,8 @@ void install_signal_handlers();
 // --only names, or all). probes_arm() plants them once the image is mapped.
 // Logs the return addresses of the guest frames from the frame record at fp outwards.
 void log_guest_frames(uint64_t fp);
-// Logs __crash_info messages and the shared-cache image containing a supplied breakpoint PC.
-void log_crash_messages(uint64_t breakpoint_pc = 0);
+// Logs the process's __crash_info messages.
+void log_crash_messages();
 void probe_add(uint64_t addr, int hits, int reg = -1, int64_t off = 0, int64_t off2 = INT64_MIN);
 void probes_arm();
 void poke_add(uint64_t addr, uint32_t insn);
