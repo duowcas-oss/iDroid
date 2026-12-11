@@ -136,11 +136,29 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         keepMoving();
     };
 
+    volatile boolean tcpPictures;
+    private int softwareGeneration = -1;
+
+    void beginSoftwareBoot(int generation) {
+        synchronized (lock) {
+            if (softwareGeneration == generation) return;
+            tcpPictures = true;
+            softwareGeneration = generation;
+            frame = null;
+            ready = false;
+            linkFrames = 0;
+            readyAt = framesAtReady = framesSeen = firstFrameAt = 0;
+        }
+        DisplayLink.surface(this, null);
+        post(this::layoutByFrameSize);
+    }
+
     PanelView(Context context) {
         super(context);
         Device device = Device.current(context);
         defaultAspect = device.aspect;
         watch = device == Device.WATCH;
+        tcpPictures = SoftVm.selected(context);
         readyAtLatest = watch ? WATCH_READY_MS : READY_AT_LATEST_MS;
         getHolder().addCallback(this);
         textPaint.setColor(Color.LTGRAY);
@@ -165,7 +183,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
 
     /** A new boot: the failure the last one ended with goes. */
     void clearFailure() {
-        layerFramesAtBoot = DisplayLink.frames();
+        layerFramesAtBoot = DisplayLink.frames(this);
         failed = false;
         status = "";
         statusDetail = "";
@@ -283,7 +301,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             // it the panel keeps the shape Device gives: the iPhone's, however the guest draws.
             // A watch keeps Device's: the GPU's host draws the iPhone's panel there too, and the
             // case around the panel is sized from the watch's own (WatchCase).
-            hostSize = DisplayLink.frameSize();
+            hostSize = DisplayLink.frameSize(this);
             int w = (int) (hostSize >>> 32), h = (int) hostSize;
             if (w > 0 && h > 0) {
                 aspect = (float) w / h;
@@ -339,7 +357,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
      * themselves, and WatchCase, which looks again while it is turned, straightens its case.
      */
     boolean canPose() {
-        return DisplayLink.frames() == layerFramesAtBoot;
+        return DisplayLink.frames(this) == layerFramesAtBoot;
     }
 
     /** Every touch iOS has of this view ends, cancelled where it last was; the side button held by one, too. */
@@ -472,7 +490,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
      * it too, for a picture that came while the view was drawing.
      */
     void layoutByFrameSize() {
-        long size = DisplayLink.frameSize();
+        long size = DisplayLink.frameSize(this);
         if (size == 0 || size == laidOutSize || watch) return;
         if (getWidth() <= 0 || getHeight() <= 0) return;
         layoutScreen(getWidth(), getHeight());
@@ -517,7 +535,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     /** The Apple logo is gone from iOS's screen, the Home Screen there (class comment). Holds lock. */
     private boolean homeShown(long now) {
         if (!ready) return true;  // up without a word (READY_AT_LATEST_MS): no telling
-        long frames = DisplayLink.frames() + linkFrames;
+        long frames = DisplayLink.frames(this) + linkFrames;
         if (frames != framesSeen) {
             framesSeen = frames;
             lastFrameAt = now;
@@ -529,6 +547,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
 
     /** iOS is there with its Home Screen (or should be by now). Holds lock. */
     private boolean up(long now) {
+        if (tcpPictures) return connected && ready && frame != null;
         return connected && (ready || now - connectedAt >= readyAtLatest);
     }
 
@@ -653,7 +672,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             boolean wasUp = up(now);
             if (isReady && !ready) {
                 readyAt = now;
-                framesAtReady = framesSeen = DisplayLink.frames() + linkFrames;
+                framesAtReady = framesSeen = DisplayLink.frames(this) + linkFrames;
                 firstFrameAt = 0;
             }
             ready = isReady;

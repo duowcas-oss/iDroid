@@ -33,7 +33,7 @@ final class LogShare {
     private static final long LOG_TAIL = 16L << 20, LOGCAT_TAIL = 4L << 20, CRASH_TAIL = 1L << 20;
     private static final int CRASH_REPORTS = 30;
     private static final String PREVIOUS_FAILURE = "ikernel-previous-failed-boot.log";
-    private static final String[] LOGS = {"ikernel.log", PREVIOUS_FAILURE, "cf-workload.log", "gpu-host.log", "gpu-probe.log", "fwprep.log", "fwprep-job.log", "fwprep-registry.log"};
+    private static final String[] LOGS = {"ikernel.log", PREVIOUS_FAILURE, "ikernel-software-boot.log", "cf-workload.log", "gpu-host.log", "gpu-probe.log", "fwprep.log", "fwprep-job.log", "fwprep-registry.log"};
     private static final String[] SETTINGS = {"ikernel.args", "ikernel.run", "gpu-host.args"};
     private static final String[] CRASH_DIRS = {
         "root/private/var/mobile/Library/Logs/CrashReporter", "root/private/var/root/Library/Logs/CrashReporter",
@@ -56,7 +56,7 @@ final class LogShare {
             log.readFully(bytes);
             tmp = Files.createTempFile(home.toPath(), ".failed-boot-", ".tmp");
             Files.write(tmp, bytes);
-            Files.move(tmp, new File(home, PREVIOUS_FAILURE).toPath(),
+            Files.move(tmp, new File(home, Kernel.softwareBoot() ? "ikernel-software-boot.log" : PREVIOUS_FAILURE).toPath(),
                     StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException | SecurityException e) {
             android.util.Log.w("iDroid", "Could not keep previous failed boot log", e);

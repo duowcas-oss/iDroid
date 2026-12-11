@@ -177,4 +177,13 @@
     <string name="update_available">有新版本 %1$s</string>
     <string name="update_failed">检查失败：%1$s</string>
 
+    <string name="soft_cpu">CPU 软件模拟（实验）</string>
+    <string name="soft_cpu_on">已开启 · 软件模拟</string>
+    <string name="soft_cpu_off">已关闭 · 原生运行</string>
+    <string name="soft_cpu_enable">当前版本在参考测试中因缺少 iOS 24B156 容器策略而退出。要重启虚拟系统进行开发测试吗？</string>
+    <string name="soft_cpu_disable">要重启 iOS 并切回原生运行吗？</string>
+    <string name="soft_cpu_change_failed">未能完成切换，请查看日志后重试。</string>
+    <string name="soft_cpu_starting">正在用软件模拟 CPU 启动 iOS</string>
+    <string name="soft_cpu_wait">首次启动可能需要几分钟。</string>
+    <string name="soft_cpu_ended">软件模拟已停止，iOS 尚未进入主屏幕。</string>
 </resources>

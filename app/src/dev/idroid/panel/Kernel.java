@@ -27,6 +27,9 @@ final class Kernel {
      */
     static volatile int panelPort = PanelLink.PORT;
     private static Process process;  // the first ikernel process (launchd), if this app process started it
+    private static volatile SoftVm vm;
+    private static volatile String vmError;
+    private static Context application;
     private static volatile int generation;  // one more for each boot, to tell a watcher its boot is gone
     private static final Object bootLock = new Object();  // a boot beginning and a watcher reporting do not cross
 
@@ -46,7 +49,36 @@ final class Kernel {
 
     /** Boots iOS unless it is running already (from this or an earlier app process). */
     static synchronized State boot(Context c) {
-        if (!hasFirmware(c)) return State.NO_FIRMWARE;
+        application = c.getApplicationContext();
+        vmError = null;
+        try {
+            SoftVmRequest request = SoftVmRequest.take(c);
+            if (request != null) return usbBoot(c, request);
+            boolean software = SoftVm.selected(c);
+            boolean unattended = software && vm == null && SoftVm.prefs(c).contains("session");
+            vm = SoftVm.recover(c);
+            if (vm != null) {
+                if (software) {
+                    panelPort = vm.port;
+                    return State.RUNNING;
+                }
+                vm.stop();
+                vm = null;
+            }
+            if (unattended && vm == null && !HomeReady.isSince(c, 0)) {
+                // A VM that exited while Android had killed the UI gets its own failure screen.
+                // A later open can start it again after the user has seen this attempt's result.
+                vmError = softwareReason(new File(home(c), "ikernel.log"));
+                if (vmError == null) vmError = c.getString(R.string.soft_cpu_ended);
+                return State.FAILED;
+            }
+            if (!hasFirmware(c)) return State.NO_FIRMWARE;
+            if (software) return bootSoftware(c, true);
+        } catch (IOException | RuntimeException e) {
+            vmError = e.getMessage();
+            Log.e(TAG, "Software CPU startup failed", e);
+            return State.FAILED;
+        }
         if (process != null && process.isAlive()) return State.RUNNING;
         if (CfWorkload.pendingProcess()) return State.FAILED;
         panelPort = savedPort(c);  // of a system an earlier app process booted
@@ -131,12 +163,112 @@ final class Kernel {
         }
     }
 
+    static synchronized void setupRequest(Context c) {
+        try {
+            SoftVmRequest request = SoftVmRequest.take(c);
+            if (request != null) request.finish(request.rejected != null ? request.rejected : "no-firmware");
+        } catch (IOException e) { Log.w(TAG, "Cannot record software CPU test request", e); }
+    }
+
+    private static State usbBoot(Context c, SoftVmRequest request) throws IOException {
+        if (request.rejected != null) {
+            request.finish(request.rejected);
+            vmError = "Software CPU test: " + request.rejected;
+            return State.FAILED;
+        }
+        String status;
+        State state = State.FAILED;
+        try {
+            SoftVm running = SoftVm.recover(c);
+            panelPort = savedPort(c);
+            if (running != null) {
+                vm = running;
+                panelPort = vm.port;
+                status = "busy";  // this request did not start the VM
+                state = State.RUNNING;
+            } else if ((process != null && process.isAlive()) || SoftVm.nativeRunning() || panelAnswers()) {
+                status = "busy";
+                state = State.RUNNING;  // a slow recovered native boot may not serve the panel yet
+            } else if (CfWorkload.pendingProcess()) {
+                status = "busy";
+            } else if (!SoftVm.available(c)) {
+                status = "ineligible";
+            } else if (!hasFirmware(c)) {
+                status = "no-firmware";
+                state = State.NO_FIRMWARE;
+            } else if (!lines(new File(home(c), "ikernel.args")).isEmpty()
+                    || !lines(new File(home(c), "ikernel.run")).isEmpty()) {
+                status = "custom-boot";
+            } else {
+                status = SoftVm.selected(c) ? "already-enabled" : "enabled";
+                SoftVm.changeMode(c, true);
+                state = bootSoftware(c, false);
+            }
+        } catch (IOException | RuntimeException e) {
+            status = "failed";
+            vmError = e.getMessage();
+            Log.w(TAG, "Software CPU test request failed", e);
+        }
+        request.finish(status);
+        if (state == State.FAILED && vmError == null) vmError = "Software CPU test: " + status;
+        return state;
+    }
+
+    private static State bootSoftware(Context c, boolean cleanNative) throws IOException {
+        if (CfWorkload.pendingProcess()) throw new IOException("A native workload is still running");
+        if (!lines(new File(home(c), "ikernel.args")).isEmpty() || !lines(new File(home(c), "ikernel.run")).isEmpty())
+            throw new IOException("Software CPU requires the standard firmware boot arguments");
+        synchronized (bootLock) {
+            ++generation;
+            if (cleanNative) killAll();
+            if (!SoftVm.waitForNativeExit()) throw new IOException("The native firmware is still stopping");
+            process = null;
+            int port = freePorts();
+            vm = SoftVm.launch(c, port);
+            panelPort = vm.port;
+            savePort(c, port);
+        }
+        return State.RUNNING;
+    }
+
+    static String startError() { return vmError; }
+
+    static boolean softwareBoot() {
+        return vm != null;
+    }
+
+    /** Switches execution modes only after the previous owner of the firmware has exited. */
+    static synchronized boolean softwareCpu(Context c, boolean on) {
+        if (on && !SoftVm.available(c)) return false;
+        synchronized (bootLock) {
+            ++generation;
+            try {
+                stopSoftVm(c);
+                if (CfWorkload.pendingProcess()) throw new IOException("Native workload is still running");
+                killAll();
+                if (!SoftVm.waitForNativeExit()) throw new IOException("Native firmware is still stopping");
+                process = null;
+                SoftVm.changeMode(c, on);
+                return true;
+            } catch (IOException | RuntimeException e) {
+                Log.e(TAG, "Cannot change software CPU mode", e);
+                return false;
+            }
+        }
+    }
+
+    private static void stopSoftVm(Context c) throws IOException {
+        SoftVm running = SoftVm.recover(c);
+        if (running != null) running.stop();
+        vm = null;
+    }
+
     /**
      * Whether the system now running is the one this app process started: boot did not find
      * one already (another app process's, which outlives this one's watching).
      */
     static boolean started() {
-        return process != null;
+        return vm != null || process != null;
     }
 
     /** The boot this is: a watcher reports only while its own is still the latest. */
@@ -157,6 +289,11 @@ final class Kernel {
      * booted earlier, by another app process, still runs: boot found its panel).
      */
     static boolean ended() {
+        SoftVm running = vm;
+        if (running != null) {
+            try { return !running.alive(); }
+            catch (IOException e) { Log.w(TAG, "Cannot inspect software CPU process", e); return false; }
+        }
         Process p = process;  // one read: a device switch clears the field meanwhile
         return p != null && !p.isAlive();
     }
@@ -168,7 +305,9 @@ final class Kernel {
      * fails writes the reason last, and the log of a long run is large (64 KiB read).
      */
     static String why(Context c) {
+        if (vmError != null) return vmError;
         File log = new File(home(c), "ikernel.log");
+        if (vm != null) return softwareReason(log);
         try {
             String[] lines = logTail(log).split("\n");
             String recent = null;
@@ -209,6 +348,32 @@ final class Kernel {
             Log.w(TAG, "cannot read the end of " + log, e);
         }
         return null;
+    }
+
+    static String softwareReason(File log) {
+        try {
+            String[] lines = logTail(log).split("\n");
+            String outcome = null;
+            for (int i = lines.length - 1; i >= 0; --i) {
+                String line = lines[i].trim();
+                if (line.startsWith("panel920-vm: iOS startup ")) {
+                    if (outcome == null) outcome = line;
+                } else if (line.startsWith("ikernel: fatal:") && i + 1 < lines.length) {
+                    return shorten(line + " " + lines[i + 1].trim());
+                } else if (line.startsWith("ikernel: fatal guest breakpoint (/sbin/launchd ")
+                        || line.contains("Kernel panic") || line.startsWith("CANNOT LINK EXECUTABLE")
+                        || line.startsWith("libpanelqemu.so:")
+                        || line.startsWith("qemu-system-") || (line.startsWith("panel920-vm: ")
+                        && !line.startsWith("panel920-vm: Linux guest started")
+                        && !line.startsWith("panel920-vm: starting iOS "))) {
+                    return shorten(line);
+                }
+            }
+            return outcome;
+        } catch (IOException e) {
+            Log.w(TAG, "Cannot read software CPU serial output", e);
+            return null;
+        }
     }
 
     private static String shorten(String line) {
@@ -346,7 +511,10 @@ final class Kernel {
      * the switch ran) waits and then starts the new device, never the old one again, and
      * never takes the old one's last moments for the new one running.
      */
-    static synchronized void switchTo(Context c, Device d) {
+    static synchronized boolean switchTo(Context c, Device d) {
+        synchronized (bootLock) { ++generation; }
+        try { stopSoftVm(c); }
+        catch (IOException e) { Log.e(TAG, "Cannot stop software CPU for device switch", e); return false; }
         if (process == null) panelPort = savedPort(c);
         killAll();
         process = null;
@@ -356,10 +524,14 @@ final class Kernel {
         while (panelAnswers() && android.os.SystemClock.uptimeMillis() < deadline)
             android.os.SystemClock.sleep(50);
         Device.select(c, d);
+        return Device.current(c) == d;
     }
 
     /** Powers the phone off: ends every guest process. */
     static synchronized void shutdown() {
+        synchronized (bootLock) { ++generation; }
+        try { if (application != null) stopSoftVm(application); }
+        catch (IOException e) { Log.e(TAG, "Cannot stop software CPU", e); return; }
         killAll();
         process = null;
     }

@@ -4,6 +4,8 @@ Panel 920 is an independent arm64 Android build based on [iDroid v0.5](https://g
 
 ## 在 Mate X6 上验证
 
+本分支另提供可选的 CPU 软件模拟方式。当前开发版在 24B156 参考测试中因缺少 iOS 进程容器策略查询而退出，尚不能用于进入主屏。包含该组件的本地构建会在 Mate X6 设置中显示「CPU 软件模拟（实验）」。[构建方法和测试结果](softvm/README.md)
+
 已安装 Panel 920 的手机可直接打开相同签名的新版 APK，选择「更新」，然后用原有固件启动。用电脑安装时可以运行 `adb install -r Panel-920-v0.5.5-arm64.apk`。卸载应用或清除其数据会删除已准备的固件。
 
 在 Mate X6 上，0.5-panel920.1 已经成功启动 Maleoon 920 图形服务。随后 `launchd` 在固件 24B156 的 Objective-C 方法缓存初始化阶段退出。0.5-panel920.2 会读取上次的启动日志。如果与这个故障吻合，下次启动就使用该固件自带的动态方法缓存，并记住这一选择。首次安装时如果刚出现同一故障，再启动一次即可试用这个模式。

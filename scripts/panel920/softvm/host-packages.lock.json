@@ -1,0 +1,1149 @@
+{
+  "repository": "https://packages.termux.dev/apt/termux-main/",
+  "signing_fingerprint": "CC72CF8BA7DBFA0182877D045A897D96E57CF20C",
+  "packages_index_sha256": "8839b0f4d092e303190a28b018568dc58bcd81b99348902e0b44c07104b4cfbc",
+  "inrelease_sha256": "49362752c6107b69f241cd06e2bfc6f26553f3fddafafe84a5f84fe27ddcd403",
+  "recipe_snapshot": "50bbf2772525568076e229083a1d3f085e3975ca",
+  "packages": [
+    {
+      "name": "alsa-lib",
+      "version": "1.2.16.1",
+      "archive": "pool/main/a/alsa-lib/alsa-lib_1.2.16.1_aarch64.deb",
+      "sha256": "34d850de4cf6a832b638a125ac2b029a46697e7a44c66f88fb388486c93314a5",
+      "size": 453056,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libasound.so",
+          "input_name": "libasound.so",
+          "apk_name": "libQ00.so",
+          "sha256": "d74e0abffcb5599132440aa8365746e669d5826736f76f50f1afad671b17b6d8",
+          "apk_sha256": "0bd4425fe12d843ba6c60ee13bbe0354dc7fa1565ecf03c5918e822a45653642"
+        }
+      ],
+      "recipe": "packages/alsa-lib/build.sh",
+      "package_license": "LGPL-2.1"
+    },
+    {
+      "name": "argp",
+      "version": "1.5.0-1",
+      "archive": "pool/main/a/argp/argp_1.5.0-1_aarch64.deb",
+      "sha256": "4096bfb8cba379efc3699e94e1cee400e72c274d734b5c1ed5f274ec42003405",
+      "size": 21176,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libargp.so",
+          "input_name": "libargp.so",
+          "apk_name": "libQ01.so",
+          "sha256": "6f35528f7c3ef0990a52b5e70e809c189d6693321f382a57c16fb4d5422881cc",
+          "apk_sha256": "02a2888a7f092cf555df18482f17e4dc4a791f546a3269b173cfbd6fb51224ec"
+        }
+      ],
+      "recipe": "packages/argp/build.sh",
+      "package_license": "LGPL-2.1"
+    },
+    {
+      "name": "dbus",
+      "version": "1.16.6",
+      "archive": "pool/main/d/dbus/dbus_1.16.6_aarch64.deb",
+      "sha256": "7fdc2d7891b80504808e762e010aff221555f7e7b66ad89b3a19e56add490e1b",
+      "size": 428268,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libdbus-1.so",
+          "input_name": "libdbus-1.so",
+          "apk_name": "libQ02.so",
+          "sha256": "8fa00e8a0179cdbd2788bf95b42db7b7e2fc9d43e8fd9e745a203a7818bbafff",
+          "apk_sha256": "874ac49116bc7b5536814fbfcd508813123fe5d048f6eeda02d9e971f6f16aea"
+        }
+      ],
+      "recipe": "packages/dbus/build.sh",
+      "package_license": "GPL-2.0"
+    },
+    {
+      "name": "dtc",
+      "version": "1.8.1",
+      "archive": "pool/main/d/dtc/dtc_1.8.1_aarch64.deb",
+      "sha256": "a428adaccdb5af0c53698178f915ef65d23010cf9bd98d2a4447b79dba22e20d",
+      "size": 85696,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libfdt.so",
+          "input_name": "libfdt.so",
+          "apk_name": "libQ03.so",
+          "sha256": "72f0c4e5a56b9a835afae177a2effac4dc715fd021d648bc416eedc4ae77f6b9",
+          "apk_sha256": "95b8f4e720be035b47e9143a4ab7264c44f4188083677f20de9d63652e661f27"
+        }
+      ],
+      "recipe": "packages/dtc/build.sh",
+      "package_license": "GPL-2.0"
+    },
+    {
+      "name": "glib",
+      "version": "2.90.2",
+      "archive": "pool/main/g/glib/glib_2.90.2_aarch64.deb",
+      "sha256": "22237d7b0df4e65a81c0bb68767ebec4fbf5769dbb2849217ecfd8bf25ed11f4",
+      "size": 2572600,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libgio-2.0.so.0.9000.2",
+          "input_name": "libgio-2.0.so.0",
+          "apk_name": "libQ04.so",
+          "sha256": "52fec415ed8cdf29f3a84103668bbc159205604d68eb97af3c6ed078da7bdfd5",
+          "apk_sha256": "35d9d8d6b822c25c8e17eb8ead431b72a20540b1feb1799c4e82a2a431049686"
+        },
+        {
+          "member": "data/data/com.termux/files/usr/lib/libglib-2.0.so.0.9000.2",
+          "input_name": "libglib-2.0.so.0",
+          "apk_name": "libQ05.so",
+          "sha256": "ea762273b7ff7fc2a824a73e33cf06507f891ab4e513ab52be28cbb580838b3c",
+          "apk_sha256": "644910f4e3744e635f5eb7dfdee9e92ab7b6cfd50466b6c048de6ccfaa7740f5"
+        },
+        {
+          "member": "data/data/com.termux/files/usr/lib/libgmodule-2.0.so.0.9000.2",
+          "input_name": "libgmodule-2.0.so.0",
+          "apk_name": "libQ06.so",
+          "sha256": "96a197ff42602f051d1954f91017f43d745cbc3e67e4d8d2535ee0470a508fb9",
+          "apk_sha256": "3a11a37988b72e37aa2ebf7e9c87cb44bbc0676ab8372459955da7cab15a1554"
+        },
+        {
+          "member": "data/data/com.termux/files/usr/lib/libgobject-2.0.so.0.9000.2",
+          "input_name": "libgobject-2.0.so.0",
+          "apk_name": "libQ07.so",
+          "sha256": "93397401ab1ef1ca1e57daacce7fd2c195c0cebc1e5ee9a7a1f08f3ba75f419f",
+          "apk_sha256": "989449da0376e23c72be9b01b99588f590b4bdf2e42625b8f877d0505da3f1b5"
+        }
+      ],
+      "recipe": "packages/glib/build.sh",
+      "package_license": "LGPL-2.1"
+    },
+    {
+      "name": "gst-plugins-base",
+      "version": "1.28.10",
+      "archive": "pool/main/g/gst-plugins-base/gst-plugins-base_1.28.10_aarch64.deb",
+      "sha256": "d76e16e73ab735c0ebf62908d9cee6f61ad9700e50c6b5aa074714bfc6c239b3",
+      "size": 1995804,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libgstallocators-1.0.so",
+          "input_name": "libgstallocators-1.0.so",
+          "apk_name": "libQ08.so",
+          "sha256": "70fdde08d7948b4c770565915711ccf555dd0c035aa54e7ff30f91800cfc3916",
+          "apk_sha256": "a1731130fa645e51f8a205338e730c7b7583537dff20f74d6f1ba48f78222417"
+        },
+        {
+          "member": "data/data/com.termux/files/usr/lib/libgstapp-1.0.so",
+          "input_name": "libgstapp-1.0.so",
+          "apk_name": "libQ09.so",
+          "sha256": "4a6096875b419b7195c309757a47586d638a8d1fa9cf9c012fa4842e920b1526",
+          "apk_sha256": "67e9a23507d2a9360f5e4a170b4b488263aaf857c0fd57f73047a207fd5b7bdd"
+        },
+        {
+          "member": "data/data/com.termux/files/usr/lib/libgstvideo-1.0.so",
+          "input_name": "libgstvideo-1.0.so",
+          "apk_name": "libQ0a.so",
+          "sha256": "6d517dfafc1713a9f2e1d116452e6492b0c1bdde3161c44ca57d609dcd779589",
+          "apk_sha256": "3646fc355369fdc2153fe0a4fbd3bdbace8dd123569794581b5beab54a4ec5c2"
+        }
+      ],
+      "recipe": "packages/gst-plugins-base/build.sh",
+      "package_license": "LGPL-2.1"
+    },
+    {
+      "name": "gstreamer",
+      "version": "1.28.10",
+      "archive": "pool/main/g/gstreamer/gstreamer_1.28.10_aarch64.deb",
+      "sha256": "c11d8a89c1b63675d61ad17b3380b793b364a53ef0b6388f7694f6fb06a574d3",
+      "size": 1346632,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libgstbase-1.0.so",
+          "input_name": "libgstbase-1.0.so",
+          "apk_name": "libQ0b.so",
+          "sha256": "b9b13da05e2604c33b3b924acb6e91b8f5725fb4604cf67a82f5f19861e4a123",
+          "apk_sha256": "404f74f909ed4c2701bf8eb6b5c606057708bfe301282c72367bd8bfd065b8e2"
+        },
+        {
+          "member": "data/data/com.termux/files/usr/lib/libgstreamer-1.0.so",
+          "input_name": "libgstreamer-1.0.so",
+          "apk_name": "libQ0c.so",
+          "sha256": "c9b947e9301f7852062ccdec5daec13a215901cf0030c6eac52121e384ba3de8",
+          "apk_sha256": "17edb53dd2e6dcc55f62082541e6db48d61fcfa932a8f202c0d84638cc86896b"
+        }
+      ],
+      "recipe": "packages/gstreamer/build.sh",
+      "package_license": "LGPL-2.1"
+    },
+    {
+      "name": "jack2",
+      "version": "1.9.22-2",
+      "archive": "pool/main/j/jack2/jack2_1.9.22-2_aarch64.deb",
+      "sha256": "7dbdb39e94cfe52567fb86524de3303b03eb1707c82a81a1155482ccc8e9d2e8",
+      "size": 374516,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libjack.so.0.1.0",
+          "input_name": "libjack.so.0",
+          "apk_name": "libQ0d.so",
+          "sha256": "ea69ad448391d91e6f8a4451c026db71f90877ee729bab1c345fb9c6ebae0f20",
+          "apk_sha256": "f9b191f1cb9818344f46abd72be08b38325976985bd8a4e485fb1b5d0d4ea864"
+        }
+      ],
+      "recipe": "packages/jack2/build.sh",
+      "package_license": "GPL-2.0"
+    },
+    {
+      "name": "libandroid-execinfo",
+      "version": "0.1-3",
+      "archive": "pool/main/liba/libandroid-execinfo/libandroid-execinfo_0.1-3_aarch64.deb",
+      "sha256": "725dd2c6da7fc96e860fcc928e18aa9fb0e85e0bdcaf4f8ce0f0654ca6860fc2",
+      "size": 14964,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libandroid-execinfo.so",
+          "input_name": "libandroid-execinfo.so",
+          "apk_name": "libQ0e.so",
+          "sha256": "778fa9eaf0a6f53282af6f24d2f93f56653c008b0f6c0041b6844dbda05aae3d",
+          "apk_sha256": "cfb890317cb752b65e3e67fe09caf442f8d54ec727ae1da9a64dff33b25d64cf"
+        }
+      ],
+      "recipe": "packages/libandroid-execinfo/build.sh",
+      "package_license": "BSD 2-Clause"
+    },
+    {
+      "name": "libandroid-shmem",
+      "version": "0.7",
+      "archive": "pool/main/liba/libandroid-shmem/libandroid-shmem_0.7_aarch64.deb",
+      "sha256": "0da3a24d558b93c92bcf8d611e0826a99ff96e396b148e6cdf33b47c47c57ff6",
+      "size": 7216,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libandroid-shmem.so",
+          "input_name": "libandroid-shmem.so",
+          "apk_name": "libQ0f.so",
+          "sha256": "84475798e07c8174dbbfaec70a827fdb02f19ffa69a589380c13e7507fd0e731",
+          "apk_sha256": "2ec1856bf6430dd5c65e5a6f274dcc1dc6338ab6539fce1154a02ba97c60d646"
+        }
+      ],
+      "recipe": "packages/libandroid-shmem/build.sh",
+      "package_license": "BSD 3-Clause"
+    },
+    {
+      "name": "libandroid-support",
+      "version": "29-1",
+      "archive": "pool/main/liba/libandroid-support/libandroid-support_29-1_aarch64.deb",
+      "sha256": "f2f145d6135ad4843ac9670153be3e3944dc1e6f1736d46d2306c28f2b86f517",
+      "size": 10880,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libandroid-support.so",
+          "input_name": "libandroid-support.so",
+          "apk_name": "libQ10.so",
+          "sha256": "739cf829511d71dafd6c67fdbb70f3f0c6048642ea2e1967790ee961fde14430",
+          "apk_sha256": "f167af84b8b395bf62cb34eafc7a5cec1883d3743cb1faed988ff068f4abe5d4"
+        }
+      ],
+      "recipe": "packages/libandroid-support/build.sh",
+      "package_license": "Apache-2.0, MIT"
+    },
+    {
+      "name": "libandroid-sysv-semaphore",
+      "version": "0.1-1",
+      "archive": "pool/main/liba/libandroid-sysv-semaphore/libandroid-sysv-semaphore_0.1-1_aarch64.deb",
+      "sha256": "c3369a92814690d56278d0455ae6df7bf2ad7678ae9543e86d1e3aa433937c69",
+      "size": 3568,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libandroid-sysv-semaphore.so",
+          "input_name": "libandroid-sysv-semaphore.so",
+          "apk_name": "libQ11.so",
+          "sha256": "4b200c15306fe96b50de576395bbeb8ff7b374134dcca03cdcff73a081f392e8",
+          "apk_sha256": "5b880dae014e8b1bb98969191d4eabb2245d827a21189f4fe20a6f0efb60f2e8"
+        }
+      ],
+      "recipe": "packages/libandroid-sysv-semaphore/build.sh",
+      "package_license": "BSD 2-Clause"
+    },
+    {
+      "name": "libbz2",
+      "version": "1.0.8-8",
+      "archive": "pool/main/libb/libbz2/libbz2_1.0.8-8_aarch64.deb",
+      "sha256": "4335d7f060650b0aabef545d1334c2f9f280223d5962e13c24a00ec934b794ba",
+      "size": 26116,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libbz2.so.1.0.8",
+          "input_name": "libbz2.so.1.0",
+          "apk_name": "libQ12.so",
+          "sha256": "667055cac259f6a9404a24a6e927f410e2f41141709d27d5cce0071cbf525407",
+          "apk_sha256": "2b0dbf5337980046116243c95bc2e5a7cde0d9e869cd85dec8f0cfaf86ca3e4a"
+        }
+      ],
+      "recipe": "packages/libbz2/build.sh",
+      "package_license": "BSD"
+    },
+    {
+      "name": "libc++",
+      "version": "30",
+      "archive": "pool/main/libc/libc++/libc++_30_aarch64.deb",
+      "sha256": "53d0b84a7ba7459024257cb94d5b136fe13ef858567f65a8064b35950799f2ca",
+      "size": 341604,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libc++_shared.so",
+          "input_name": "libc++_shared.so",
+          "apk_name": "libQ13.so",
+          "sha256": "05bef9d3901910c3ff8ab450b03bc8b28383d363a2290f2f7b9aed7331ea6ff7",
+          "apk_sha256": "12c9fcad7f235156c54c900f10fe28cf6a8e1100c8b3944e2a397eb1c0a1f203"
+        }
+      ],
+      "recipe": "packages/libc++/build.sh",
+      "package_license": "NCSA"
+    },
+    {
+      "name": "libcurl",
+      "version": "8.24.0",
+      "archive": "pool/main/libc/libcurl/libcurl_8.24.0_aarch64.deb",
+      "sha256": "41f4d75427079c5bdd135aed0fe6a76d6e4ef5ec68a19db09037c380d86ba18c",
+      "size": 1057516,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libcurl.so",
+          "input_name": "libcurl.so",
+          "apk_name": "libQ14.so",
+          "sha256": "1c79666eeeb47e3cdd1f440ccdadcffafe72b991c19e6f7045bfb13b1cc76405",
+          "apk_sha256": "b8ca9418cb4710c29cae5e1ac153241849d6d5c06b8097ebd6848ed0fb96214b"
+        }
+      ],
+      "recipe": "packages/libcurl/build.sh",
+      "package_license": "MIT"
+    },
+    {
+      "name": "libdb",
+      "version": "18.1.40-6",
+      "archive": "pool/main/libd/libdb/libdb_18.1.40-6_aarch64.deb",
+      "sha256": "60bfb4e8bed834d334806f39aae27ffc11ab819f2da2f9abb7a3b2d37970a532",
+      "size": 496988,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libdb-18.1.so",
+          "input_name": "libdb-18.1.so",
+          "apk_name": "libQ15.so",
+          "sha256": "dd2e85555dc9c0ea10a780f15310087f2516cbe8e1a95cc232a77a97d28fb1f3",
+          "apk_sha256": "320b973a9502507bcac843c184a6697a6256dd7f4f8221332384fd1b0e0ee93e"
+        }
+      ],
+      "recipe": "packages/libdb/build.sh",
+      "package_license": "AGPL-3.0-only"
+    },
+    {
+      "name": "libdw",
+      "version": "0.197",
+      "archive": "pool/main/libd/libdw/libdw_0.197_aarch64.deb",
+      "sha256": "6c25c05cbba67671238434306ca5e55444d29c9b425600a710618a189d4f9ebb",
+      "size": 216444,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libdw-0.197.so",
+          "input_name": "libdw.so.1",
+          "apk_name": "libQ16.so",
+          "sha256": "f7291389b131e38d6cdb04770c90b18a096e0226cfcb8169dec561c98b541903",
+          "apk_sha256": "d3b28d2f1ab82d707540ef6f7e8af58b3cc156adf1870dccbb2d2aeff96c6f5c"
+        }
+      ],
+      "recipe": "packages/libelf/libdw.subpackage.sh",
+      "package_license": "GPL-2.0"
+    },
+    {
+      "name": "libelf",
+      "version": "0.197",
+      "archive": "pool/main/libe/libelf/libelf_0.197_aarch64.deb",
+      "sha256": "c47ee2eee8450274f22218307b31471b76113b2825d3c69a5fdc47180cd68c13",
+      "size": 124228,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libelf-0.197.so",
+          "input_name": "libelf.so.1",
+          "apk_name": "libQ17.so",
+          "sha256": "ff95a1ddd72c13d1c7c1dca3ab71e0697e3484c2ddc4d4267541e1f1d3b46539",
+          "apk_sha256": "4e657d51e0d1a2b29411e805d9d5a0d950fc57cad842f8f223ecee051372d49f"
+        }
+      ],
+      "recipe": "packages/libelf/build.sh",
+      "package_license": "GPL-2.0"
+    },
+    {
+      "name": "libffi",
+      "version": "3.8.3",
+      "archive": "pool/main/libf/libffi/libffi_3.8.3_aarch64.deb",
+      "sha256": "b02d4d1ce52c70c621f2c550d4b79b465b5ab4b89a0f29719657ccef946de73b",
+      "size": 38160,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libffi.so",
+          "input_name": "libffi.so",
+          "apk_name": "libQ18.so",
+          "sha256": "5b58d51b757248819e2a8b643eb2316b0828ff39c9876ecf7a29dd6858006b91",
+          "apk_sha256": "3b4c65099e292c485a677ba7fe144c52d319ce259f0e9158d2c5d7db368f724a"
+        }
+      ],
+      "recipe": "packages/libffi/build.sh",
+      "package_license": "MIT"
+    },
+    {
+      "name": "libflac",
+      "version": "1.5.0-1",
+      "archive": "pool/main/libf/libflac/libflac_1.5.0-1_aarch64.deb",
+      "sha256": "d1d6fcac6fd6d15c36f34464cb01d5e2140e321d8448dfc396cd7eb1536b1f6c",
+      "size": 202828,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libFLAC.so",
+          "input_name": "libFLAC.so",
+          "apk_name": "libQ19.so",
+          "sha256": "8754519258cfa87889a08856dddd8dc45fb899f172ca96b425b7ed7edaf24ff0",
+          "apk_sha256": "7a5fc61b24d805c8a6bf5ab666f4ce4fb59c390ad88f0538220c42535f71b06c"
+        }
+      ],
+      "recipe": "packages/libflac/build.sh",
+      "package_license": "GPL-2.0, LGPL-2.1, BSD 3-Clause"
+    },
+    {
+      "name": "libgmp",
+      "version": "6.3.0-2",
+      "archive": "pool/main/libg/libgmp/libgmp_6.3.0-2_aarch64.deb",
+      "sha256": "5a3c1325638946ca212ddcb89bffb2c4459b4c90757d6e69f820e176534037fa",
+      "size": 328368,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libgmp.so",
+          "input_name": "libgmp.so",
+          "apk_name": "libQ1a.so",
+          "sha256": "d3a7002e8fb504301bc12278260e36eae34c81d15cf8afe72cf4a769832b6f92",
+          "apk_sha256": "05b879e55a31d4111f5dfdcac31a14057153a8bd4e298b34cb49254ce1c30cc3"
+        }
+      ],
+      "recipe": "packages/libgmp/build.sh",
+      "package_license": "LGPL-3.0"
+    },
+    {
+      "name": "libgnutls",
+      "version": "3.8.14",
+      "archive": "pool/main/libg/libgnutls/libgnutls_3.8.14_aarch64.deb",
+      "sha256": "bbbf782408c4e006fab1267e75ad1f1380ecffba1075c830362566b2a6dd77f5",
+      "size": 780168,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libgnutls.so",
+          "input_name": "libgnutls.so",
+          "apk_name": "libQ1b.so",
+          "sha256": "b473e9fa5fbdbc8ad25fdf6922b83d56f79bcbd277424d6c6a348ffbcdf3ae6e",
+          "apk_sha256": "762d0431c04471df2020e1ba68c47d340aaf85b147a59d1e6b33ac54fcd6a0bd"
+        }
+      ],
+      "recipe": "packages/libgnutls/build.sh",
+      "package_license": "LGPL-2.1, GPL-3.0"
+    },
+    {
+      "name": "libiconv",
+      "version": "1.19.1",
+      "archive": "pool/main/libi/libiconv/libiconv_1.19.1_aarch64.deb",
+      "sha256": "a1c6323eff4f660e16ae6f5832356444b3269c19a4f61146355a49e7c4be5ed1",
+      "size": 562252,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libiconv.so",
+          "input_name": "libiconv.so",
+          "apk_name": "libQ1c.so",
+          "sha256": "540df15e445f9117ce757dedf54fefd93c4db34ecf2caf06ef1cb397ac6fc940",
+          "apk_sha256": "f4a4677acffb461cbaabab987304a7af36b21e8ec17db7a6ed01e4c8631f50a1"
+        }
+      ],
+      "recipe": "packages/libiconv/build.sh",
+      "package_license": "LGPL-2.1, GPL-3.0"
+    },
+    {
+      "name": "libidn2",
+      "version": "2.3.8-1",
+      "archive": "pool/main/libi/libidn2/libidn2_2.3.8-1_aarch64.deb",
+      "sha256": "a450a1ba25759ebf78738484a3efee316c51a1fe7bafb0b01a68e2c058a91020",
+      "size": 105308,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libidn2.so",
+          "input_name": "libidn2.so",
+          "apk_name": "libQ1d.so",
+          "sha256": "f5efe369f31db41c3bde8629eaa7788b69f8250b512b743cdc88e648679215fd",
+          "apk_sha256": "fbd2ba9bc3b93bd6d0dbc8050843c38551972bafbd516f515f027de474512571"
+        }
+      ],
+      "recipe": "packages/libidn2/build.sh",
+      "package_license": "LGPL-3.0, GPL-2.0, GPL-3.0"
+    },
+    {
+      "name": "libjpeg-turbo",
+      "version": "3.2.1",
+      "archive": "pool/main/libj/libjpeg-turbo/libjpeg-turbo_3.2.1_aarch64.deb",
+      "sha256": "3e46721f2fbb10d5f53a45b99e2549d18a34ca3751aa4b704b3404fcdea5f8e7",
+      "size": 455972,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libjpeg.so.8.3.2",
+          "input_name": "libjpeg.so.8",
+          "apk_name": "libQ1e.so",
+          "sha256": "5a32ea307f1d086a2b056deba9911d7746e1f4acbb04cdfffaec8bc447934b35",
+          "apk_sha256": "077f25f83f3e93a42a0dcc5f4614beab356df14fdbc4e43665256cab22cc2771"
+        }
+      ],
+      "recipe": "packages/libjpeg-turbo/build.sh",
+      "package_license": "IJG, BSD 3-Clause, ZLIB"
+    },
+    {
+      "name": "liblz4",
+      "version": "1.11.1",
+      "archive": "pool/main/libl/liblz4/liblz4_1.11.1_aarch64.deb",
+      "sha256": "314d1a014f74f667122afd5e6b5d7541fbb60fab9e28086382568f8140b523ed",
+      "size": 93908,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/liblz4.so",
+          "input_name": "liblz4.so",
+          "apk_name": "libQ1f.so",
+          "sha256": "77d7e36d06c364254506035c36c04f3a53c63b514ed766b7820b049abd910d8e",
+          "apk_sha256": "8fa827458298b81d68595df0c50c978d79053431a4d2b51ed31f348125b90987"
+        }
+      ],
+      "recipe": "packages/liblz4/build.sh",
+      "package_license": "GPL-2.0"
+    },
+    {
+      "name": "liblzma",
+      "version": "5.8.5",
+      "archive": "pool/main/libl/liblzma/liblzma_5.8.5_aarch64.deb",
+      "sha256": "941f2d822b81dd649ff921d14c024f7823ae55d9ddb085292634a9eb430b0de7",
+      "size": 197984,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/liblzma.so.5.8.5",
+          "input_name": "liblzma.so.5",
+          "apk_name": "libQ20.so",
+          "sha256": "3a1712c46f2197d2ab37b281f4210d7e26c4d230f9cfbdb3341d392d94073438",
+          "apk_sha256": "0cb4fd6ae2d85d5baa20193f6f0e87ca363ab15d5a06dc4436a34dec6f3d4bde"
+        }
+      ],
+      "recipe": "packages/liblzma/build.sh",
+      "package_license": "LGPL-2.1, GPL-2.0, GPL-3.0"
+    },
+    {
+      "name": "liblzo",
+      "version": "2.10-5",
+      "archive": "pool/main/libl/liblzo/liblzo_2.10-5_aarch64.deb",
+      "sha256": "b8a6d232d592dcd6529589c817927cca3254f3ab40a85fce873d997ace7d1ca2",
+      "size": 69560,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/liblzo2.so",
+          "input_name": "liblzo2.so",
+          "apk_name": "libQ21.so",
+          "sha256": "6d7b994df6a156ed868dd297fd5104464192b90bd2e3c4123e8b38715eba0588",
+          "apk_sha256": "55da31a5b4f97230fd53d7333cbed6acfbbd4839cd595d7f0a8e5e9e8880b7b8"
+        }
+      ],
+      "recipe": "packages/liblzo/build.sh",
+      "package_license": "GPL-2.0"
+    },
+    {
+      "name": "libmp3lame",
+      "version": "4.1",
+      "archive": "pool/main/libm/libmp3lame/libmp3lame_4.1_aarch64.deb",
+      "sha256": "a7d6c13c198f719d519e06e324436bea2f9d8dd4b3433e5acba1d8dfe744255d",
+      "size": 101844,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libmp3lame.so",
+          "input_name": "libmp3lame.so",
+          "apk_name": "libQ22.so",
+          "sha256": "ef84e3a27467217b96f86da4532f8ebe47e20649969dad59212e8a21f9001fab",
+          "apk_sha256": "1d467da0a656c487fb05a4a6c5bf3cb40f2e386b41e8c19c038cb59b61ceb66c"
+        }
+      ],
+      "recipe": "packages/libmp3lame/build.sh",
+      "package_license": "LGPL-2.0"
+    },
+    {
+      "name": "libmpg123",
+      "version": "1.33.7",
+      "archive": "pool/main/libm/libmpg123/libmpg123_1.33.7_aarch64.deb",
+      "sha256": "883b104faae53820b2e758363300ccf99e28f627a263d766af61ae07b73b07b3",
+      "size": 175116,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libmpg123.so",
+          "input_name": "libmpg123.so",
+          "apk_name": "libQ23.so",
+          "sha256": "95672cee2379c1ebc9fc8296c78f08dac600ed114310a54568e3f74edce316de",
+          "apk_sha256": "7c310f195b06cfb5945e730ec68fd29bda8160efe56c6463a7204f633d3274d6"
+        }
+      ],
+      "recipe": "packages/libmpg123/build.sh",
+      "package_license": "LGPL-2.1"
+    },
+    {
+      "name": "libnettle",
+      "version": "4.0+really3.10.2",
+      "archive": "pool/main/libn/libnettle/libnettle_4.0+really3.10.2_aarch64.deb",
+      "sha256": "f2d2a84083e66beab642e88496eb16976ccdb12d1278466e687f01431db8a5fb",
+      "size": 405656,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libhogweed.so.6.11",
+          "input_name": "libhogweed.so.6",
+          "apk_name": "libQ24.so",
+          "sha256": "7f1d77929c042bc5cc74b712d5264a548e5f39233ca5ee3fa06fa3f5144cd1c1",
+          "apk_sha256": "a3a0a20f04e2791de5378345ac7d3701bae0360e322ba7b0bd5ce6032eaf35bf"
+        },
+        {
+          "member": "data/data/com.termux/files/usr/lib/libnettle.so.8.11",
+          "input_name": "libnettle.so.8",
+          "apk_name": "libQ25.so",
+          "sha256": "bf214e85b9dbd5e22f7f9f78e1d911857f99dee7796590c9515956d170bc2e4d",
+          "apk_sha256": "c3ee82c9ebc585a1d7e050134eec868198d10e9dac36bec29e6b41771e0e6c70"
+        }
+      ],
+      "recipe": "packages/libnettle/build.sh",
+      "package_license": "GPL-2.0, LGPL-3.0"
+    },
+    {
+      "name": "libnghttp2",
+      "version": "1.71.0",
+      "archive": "pool/main/libn/libnghttp2/libnghttp2_1.71.0_aarch64.deb",
+      "sha256": "ae33e7b21e0636be8686b9b13a20e31267f047f69cb26b4befd70c9a9bae221e",
+      "size": 96396,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libnghttp2.so",
+          "input_name": "libnghttp2.so",
+          "apk_name": "libQ26.so",
+          "sha256": "1cc00f586a6030f1b310cef67d97675ce13892cc6664dd65ed4dd04794085b62",
+          "apk_sha256": "93a1c5ccf4a03f9f3031a03d67516f176fa4b9af4ae61c1b7fe4443b339ecd57"
+        }
+      ],
+      "recipe": "packages/libnghttp2/build.sh",
+      "package_license": "MIT"
+    },
+    {
+      "name": "libnghttp3",
+      "version": "1.19.0",
+      "archive": "pool/main/libn/libnghttp3/libnghttp3_1.19.0_aarch64.deb",
+      "sha256": "8bb6fa31f9281cd48047ec9a571cadf153538f5b38f0203ad7a4e221344b14a6",
+      "size": 69948,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libnghttp3.so",
+          "input_name": "libnghttp3.so",
+          "apk_name": "libQ27.so",
+          "sha256": "8fbf1268d67858c0d32dd356d6600a0fa1f78769448d7337a476cc7f209fb4c0",
+          "apk_sha256": "1a5070a5c55e26a3fa7c2adcf6462c6927405e20c4e34092de8a08cd5ae53cb8"
+        }
+      ],
+      "recipe": "packages/libnghttp3/build.sh",
+      "package_license": "MIT"
+    },
+    {
+      "name": "libngtcp2",
+      "version": "1.26.0",
+      "archive": "pool/main/libn/libngtcp2/libngtcp2_1.26.0_aarch64.deb",
+      "sha256": "8225ecde58104ef5aa234fa54a1bea5051a8a9ef2937e5ba996b3e8dda68c8eb",
+      "size": 175116,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libngtcp2.so",
+          "input_name": "libngtcp2.so",
+          "apk_name": "libQ28.so",
+          "sha256": "6f51910ff9a7a04c614edf78f5d584c40b713e6488d4bf3c840409f67e7478e4",
+          "apk_sha256": "49118364ce4ca501df99a95416ece5304200f698be469de3d3201b95df9431ca"
+        },
+        {
+          "member": "data/data/com.termux/files/usr/lib/libngtcp2_crypto_ossl.so",
+          "input_name": "libngtcp2_crypto_ossl.so",
+          "apk_name": "libQ29.so",
+          "sha256": "2aab36576b4b41f596f44cb044d91aa0629a41f23d830773ef84a966a38bdc33",
+          "apk_sha256": "42f19741316f96fc5fd07c8601d1ae941cdd5d0c9f2eebb642fee1a87ee856f2"
+        }
+      ],
+      "recipe": "packages/libngtcp2/build.sh",
+      "package_license": "MIT"
+    },
+    {
+      "name": "libogg",
+      "version": "1.3.6-1",
+      "archive": "pool/main/libo/libogg/libogg_1.3.6-1_aarch64.deb",
+      "sha256": "4f1700a532f251ad3600f44f88cd764f1f6b0542d3343391117944b47a92802d",
+      "size": 188636,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libogg.so",
+          "input_name": "libogg.so",
+          "apk_name": "libQ2a.so",
+          "sha256": "bf430f65013e219a867ff927249022ee900edbd6642fa9c4f36104b7c681beaa",
+          "apk_sha256": "130362f57fdc47bbb6a9ab613af221d39d7d2b88cb89e13746c7023580255928"
+        }
+      ],
+      "recipe": "packages/libogg/build.sh",
+      "package_license": "BSD 3-Clause"
+    },
+    {
+      "name": "libopus",
+      "version": "1.6.1",
+      "archive": "pool/main/libo/libopus/libopus_1.6.1_aarch64.deb",
+      "sha256": "005a9335ce0ec0f510bbe6e0229c901d6f920cc375fcda56461e96cef70f8ff0",
+      "size": 191480,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libopus.so",
+          "input_name": "libopus.so",
+          "apk_name": "libQ2b.so",
+          "sha256": "6afdade25e445ddbd7ed1ad077acd8445ded67f4b295585ec0e9f501ce7305c7",
+          "apk_sha256": "69e9ef912060203aa25eff10d9b96ad739f8e6a31e6a5dddf0687fc60c22a5cc"
+        }
+      ],
+      "recipe": "packages/libopus/build.sh",
+      "package_license": "BSD 3-Clause"
+    },
+    {
+      "name": "liborc",
+      "version": "0.4.44",
+      "archive": "pool/main/libo/liborc/liborc_0.4.44_aarch64.deb",
+      "sha256": "dee3318c3ad68cc437d6808c3f88ae89b381f4dc3b81f818f5066274924e02d3",
+      "size": 284712,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/liborc-0.4.so",
+          "input_name": "liborc-0.4.so",
+          "apk_name": "libQ2c.so",
+          "sha256": "0ba9570812b080ee1f0994e5919154e8efdcfd09561902b71d19db6d84d10a3f",
+          "apk_sha256": "46e6f7a3065c24acfff426d1e40133092e9a1dd55712e724ddf1fd0127c5dcca"
+        }
+      ],
+      "recipe": "packages/liborc/build.sh",
+      "package_license": "BSD 2-Clause, BSD 3-Clause"
+    },
+    {
+      "name": "libpixman",
+      "version": "0.46.4-1",
+      "archive": "pool/main/libp/libpixman/libpixman_0.46.4-1_aarch64.deb",
+      "sha256": "364b8c82ff68f8513930e5d413459fb7c52eccc7ba75a97a8c5a38760eee8d33",
+      "size": 157712,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libpixman-1.so",
+          "input_name": "libpixman-1.so",
+          "apk_name": "libQ2d.so",
+          "sha256": "2659cf1698d60f653203fe4427370f5ef1985fddaebfabb7b8858a7d8c72aac0",
+          "apk_sha256": "30b3690271788d1ea5dfb4474ac6bdc2e8bc325f7dabe0aae2ef35a6980b79d5"
+        }
+      ],
+      "recipe": "packages/libpixman/build.sh",
+      "package_license": "MIT"
+    },
+    {
+      "name": "libpng",
+      "version": "1.6.59",
+      "archive": "pool/main/libp/libpng/libpng_1.6.59_aarch64.deb",
+      "sha256": "32d61f0b1a60cf7283aa3a80e288737493df2c6b84c8c749606b77c94a10f2b2",
+      "size": 195892,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libpng16.so",
+          "input_name": "libpng16.so",
+          "apk_name": "libQ2e.so",
+          "sha256": "dc8a0ab57a3ff15b8e76248c60d6c1749915987b5803f7b7839d87ed91c9d141",
+          "apk_sha256": "224dd6af5f4491f755506cb551cdc8fb54b46b9b0f939ab59e897d48dfd274ae"
+        }
+      ],
+      "recipe": "packages/libpng/build.sh",
+      "package_license": "Libpng"
+    },
+    {
+      "name": "libsamplerate",
+      "version": "0.2.2-4",
+      "archive": "pool/main/libs/libsamplerate/libsamplerate_0.2.2-4_aarch64.deb",
+      "sha256": "521d46cc49557c00b2d5c107da1f86f0cdda8a3a3b84bd9958bd7fc52bec2dae",
+      "size": 973440,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libsamplerate.so",
+          "input_name": "libsamplerate.so",
+          "apk_name": "libQ2f.so",
+          "sha256": "d141090c9cfd5067d90ccadeb3ff63daec26f5439c03358f3e49d671fac734dc",
+          "apk_sha256": "c70ca7bc70b8afaf88e7a9dec1a3e547bbe2160fa918e4670c6331ebd57f4011"
+        }
+      ],
+      "recipe": "packages/libsamplerate/build.sh",
+      "package_license": "BSD 2-Clause"
+    },
+    {
+      "name": "libsasl",
+      "version": "2.1.28-3",
+      "archive": "pool/main/libs/libsasl/libsasl_2.1.28-3_aarch64.deb",
+      "sha256": "66fcdac6fdd708534dc3df00f917fe24a1a99bde868b5085d93861e44ea6dd6e",
+      "size": 95380,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libsasl2.so",
+          "input_name": "libsasl2.so",
+          "apk_name": "libQ30.so",
+          "sha256": "fb3faf124e957368e7da56e0840443ede6a9820be61aeb22002f83dfba57da97",
+          "apk_sha256": "3519058b028193352da1c83509c69374b873313f160aeb8108f7a184c4e989c9"
+        }
+      ],
+      "recipe": "packages/libsasl/build.sh",
+      "package_license": "BSD"
+    },
+    {
+      "name": "libslirp",
+      "version": "4.9.7",
+      "archive": "pool/main/libs/libslirp/libslirp_4.9.7_aarch64.deb",
+      "sha256": "2dd2c214bcec7f1125fcd4040606e72768c38010ba87ed9c0365193616ba7ada",
+      "size": 56168,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libslirp.so",
+          "input_name": "libslirp.so",
+          "apk_name": "libQ31.so",
+          "sha256": "da4ad8a0b0bd5c0576f991c209533926d0e3a99494c7a7361600157835646ae0",
+          "apk_sha256": "67f15645f8957dbbd593b2a9231ed2694b3ae31931c84a5ed8572e30566d5ddd"
+        }
+      ],
+      "recipe": "packages/libslirp/build.sh",
+      "package_license": "BSD 3-Clause, MIT"
+    },
+    {
+      "name": "libsndfile",
+      "version": "1.2.2-3",
+      "archive": "pool/main/libs/libsndfile/libsndfile_1.2.2-3_aarch64.deb",
+      "sha256": "1e1fb77b14ec26f3ff6ded069e9ec816ab7535ae5d074122c6727b0f59d8aff3",
+      "size": 223576,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libsndfile.so",
+          "input_name": "libsndfile.so",
+          "apk_name": "libQ32.so",
+          "sha256": "079263392fddcdd975f2d452f6fd654e26f199fda1c85e08d67fedfbb4b55825",
+          "apk_sha256": "7f335bcb8c9fdf3e2f08cbbc8734f89e376126272f155816e792269c819ccb3c"
+        }
+      ],
+      "recipe": "packages/libsndfile/build.sh",
+      "package_license": "LGPL-2.1"
+    },
+    {
+      "name": "libspice-server",
+      "version": "0.16.0-1",
+      "archive": "pool/main/libs/libspice-server/libspice-server_0.16.0-1_aarch64.deb",
+      "sha256": "98efa86c8d382ee742eda5eb1d73b12d831a6a518a16a62f9d5d33a44508cdda",
+      "size": 271672,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libspice-server.so",
+          "input_name": "libspice-server.so",
+          "apk_name": "libQ33.so",
+          "sha256": "438c418c09db0129ba507acdbf8b91fb60091faa6e094fda56c2eda5d26d1905",
+          "apk_sha256": "901768892617ac55d7d68347d66271023bee71badc10743851a19798e4391291"
+        }
+      ],
+      "recipe": "packages/libspice-server/build.sh",
+      "package_license": "LGPL-2.1"
+    },
+    {
+      "name": "libssh",
+      "version": "0.12.2",
+      "archive": "pool/main/libs/libssh/libssh_0.12.2_aarch64.deb",
+      "sha256": "05cfb1d6f70e9b316f1eac7a5ec9139f884e644d6d91e668e9ca49716aad8ff0",
+      "size": 234304,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libssh.so",
+          "input_name": "libssh.so",
+          "apk_name": "libQ34.so",
+          "sha256": "da7b54dbe3937783b27ce30de0671e6dd0e17e72649fe5f112ddde503af7ecb5",
+          "apk_sha256": "a2ef5778ea8d7868a46afd813a66c8082b5406de8cce02af72df0317d9e302e6"
+        }
+      ],
+      "recipe": "packages/libssh/build.sh",
+      "package_license": "LGPL-2.1, BSD 2-Clause"
+    },
+    {
+      "name": "libssh2",
+      "version": "1.11.1-2",
+      "archive": "pool/main/libs/libssh2/libssh2_1.11.1-2_aarch64.deb",
+      "sha256": "1add4e0a926b848814e7e2f1817ea28b123c54cabd5bbc4e5cfd65291cbad84e",
+      "size": 219220,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libssh2.so",
+          "input_name": "libssh2.so",
+          "apk_name": "libQ35.so",
+          "sha256": "82e42fa48c77efd4b4296d3b09e44e68f192b220714da81ef60b1edc36211bea",
+          "apk_sha256": "6ae804d851607eda9e4a0a51bf4c770583e2b746915b9a6303ccd47249afdec0"
+        }
+      ],
+      "recipe": "packages/libssh2/build.sh",
+      "package_license": "BSD 3-Clause"
+    },
+    {
+      "name": "libtasn1",
+      "version": "4.21.0",
+      "archive": "pool/main/libt/libtasn1/libtasn1_4.21.0_aarch64.deb",
+      "sha256": "1d02de3a7e5ef4ff7d893597091176b8ddf135f1ddfacff951f76c18711a7342",
+      "size": 101344,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libtasn1.so",
+          "input_name": "libtasn1.so",
+          "apk_name": "libQ36.so",
+          "sha256": "0a779648ef7ab7c8c7d17f7a1d0fc1200dd2057bc5e913469392c4c542f83239",
+          "apk_sha256": "d01b099a3024b75ee5919265611d3d28c2b5d81db3c5e9616d0d5cf4fadd264d"
+        }
+      ],
+      "recipe": "packages/libtasn1/build.sh",
+      "package_license": "LGPL-2.1"
+    },
+    {
+      "name": "libunistring",
+      "version": "1.5",
+      "archive": "pool/main/libu/libunistring/libunistring_1.5_aarch64.deb",
+      "sha256": "8853ca1421d6472046a0683d53084b26db1caa50a3aa2bf6422a1276c7dba69b",
+      "size": 574056,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libunistring.so",
+          "input_name": "libunistring.so",
+          "apk_name": "libQ37.so",
+          "sha256": "4fac876b28d1c6a4a4cfdc19d8c1ebf83c2ce145f332201d2e934796bd08a915",
+          "apk_sha256": "eef99b64756deed5d962b7501132f3d3f7a8cc0b535f04ac8baec7818e637379"
+        }
+      ],
+      "recipe": "packages/libunistring/build.sh",
+      "package_license": "LGPL-3.0, GPL-2.0"
+    },
+    {
+      "name": "libusb",
+      "version": "1.0.30",
+      "archive": "pool/main/libu/libusb/libusb_1.0.30_aarch64.deb",
+      "sha256": "b8db930e478bf30e91a709da9ad2560b600a30ab2c0afd05d611b5d962a21b31",
+      "size": 59824,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libusb-1.0.so",
+          "input_name": "libusb-1.0.so",
+          "apk_name": "libQ38.so",
+          "sha256": "79ce43fc136183523c6d21da418e9dcd5aa57440efb0f1db34be09879bd27698",
+          "apk_sha256": "0ef7b7b77c890a2b232c33110adac6581696e2cbfa291dad5fc30e8973ce1ed6"
+        }
+      ],
+      "recipe": "packages/libusb/build.sh",
+      "package_license": "LGPL-2.1"
+    },
+    {
+      "name": "libusbredir",
+      "version": "0.15.0",
+      "archive": "pool/main/libu/libusbredir/libusbredir_0.15.0_aarch64.deb",
+      "sha256": "30577db7759dbc165b82ed089426da192e4eb278ea204e1216fe34e386b705c3",
+      "size": 35852,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libusbredirparser.so",
+          "input_name": "libusbredirparser.so",
+          "apk_name": "libQ39.so",
+          "sha256": "8536e86ddad82d7fa425a6792964c6ed29318a4c116d15dc8d25f735e13e93d1",
+          "apk_sha256": "9fec9928070427bf76af33e07dc76658c6e45586e237228e5634a29daba45022"
+        }
+      ],
+      "recipe": "packages/libusbredir/build.sh",
+      "package_license": "GPL-2.0, LGPL-2.1"
+    },
+    {
+      "name": "libvorbis",
+      "version": "1.3.7-4",
+      "archive": "pool/main/libv/libvorbis/libvorbis_1.3.7-4_aarch64.deb",
+      "sha256": "6bfd70c4b570b85594bd06116b75a6f8109ec58cbc123e938b630a6eefdedf4e",
+      "size": 261740,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libvorbis.so",
+          "input_name": "libvorbis.so",
+          "apk_name": "libQ3a.so",
+          "sha256": "8d0b6676b7ae54287021095cd2210f8241741f3cfee0702c8ecd7eb8a9474f45",
+          "apk_sha256": "ed8694b4e0e90dff65fbad5825608a928c8c3055bbead58cd34755d444d2f8c2"
+        },
+        {
+          "member": "data/data/com.termux/files/usr/lib/libvorbisenc.so",
+          "input_name": "libvorbisenc.so",
+          "apk_name": "libQ3b.so",
+          "sha256": "5aff8bb63cd4690364629e3b6024a8eb449277259406781cac3b726160bc0e36",
+          "apk_sha256": "b9070e204d1a737cbe7ec334a200c202bd5ac89a70bf7c60a8a6b1dbb32a1858"
+        }
+      ],
+      "recipe": "packages/libvorbis/build.sh",
+      "package_license": "BSD 3-Clause"
+    },
+    {
+      "name": "ncurses",
+      "version": "6.6.20260307+really6.5.20250830",
+      "archive": "pool/main/n/ncurses/ncurses_6.6.20260307+really6.5.20250830_aarch64.deb",
+      "sha256": "f44bbfdc3d42ec0217bffa978309390e59cea5a48a9a83226d4a496c42ad0b99",
+      "size": 557792,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libncursesw.so.6.5",
+          "input_name": "libncursesw.so.6",
+          "apk_name": "libQ3c.so",
+          "sha256": "795f855f5a988d9e89116847b2c9aa03720cedbc02026259ca735be25398c4c5",
+          "apk_sha256": "d5b7b04e6deedbad76d80077f16c4cd4c023bc83ee3bbde26e4331895a684394"
+        }
+      ],
+      "recipe": "packages/ncurses/build.sh",
+      "package_license": "MIT"
+    },
+    {
+      "name": "openssl",
+      "version": "1:3.6.5",
+      "archive": "pool/main/o/openssl/openssl_1:3.6.5_aarch64.deb",
+      "sha256": "a2fb7856875e63ef6b90442752e05974813372c3ca86d2513a78ea43c67a0f8b",
+      "size": 2482764,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libcrypto.so.3",
+          "input_name": "libcrypto.so.3",
+          "apk_name": "libQ3d.so",
+          "sha256": "5dddfd86746aabaca2c13eea108c8968811a4f9dcccf5889e34ebff6be920949",
+          "apk_sha256": "fe097b528acdc0d7db95d6ee57fec2cd762a2d1a11c4c2025ff0f625025c9c62"
+        },
+        {
+          "member": "data/data/com.termux/files/usr/lib/libssl.so.3",
+          "input_name": "libssl.so.3",
+          "apk_name": "libQ3e.so",
+          "sha256": "595ce9fe0189a24ceae2eaa07721ac428a6df26794f5bfcfe4347013cbd4b9f2",
+          "apk_sha256": "123071988a148d4e02feacd547f56af3c63f7fc73b2f0d19d6cd3c0fdc43647a"
+        }
+      ],
+      "recipe": "packages/openssl/build.sh",
+      "package_license": "Apache-2.0"
+    },
+    {
+      "name": "p11-kit",
+      "version": "0.26.6",
+      "archive": "pool/main/p/p11-kit/p11-kit_0.26.6_aarch64.deb",
+      "sha256": "e6a305edbfcf6a907bd1f09bedbcbbb06ca7784116300bd297a769c971595424",
+      "size": 483852,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libp11-kit.so",
+          "input_name": "libp11-kit.so",
+          "apk_name": "libQ3f.so",
+          "sha256": "4e8a28311c2a9347bb5b7c64a3548259c1582540a3ca04771803b9a0099e73cf",
+          "apk_sha256": "fc2ad6cea0cdbd337a6c0b843ce4afe16ee323385945898db79367c736f3f559"
+        }
+      ],
+      "recipe": "packages/p11-kit/build.sh",
+      "package_license": "BSD 3-Clause"
+    },
+    {
+      "name": "pcre2",
+      "version": "10.49",
+      "archive": "pool/main/p/pcre2/pcre2_10.49_aarch64.deb",
+      "sha256": "c27995e5f52b8ecc9b8b3e662eb08e49f82a18bfd3f34343936acc7b23964724",
+      "size": 1001320,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libpcre2-8.so",
+          "input_name": "libpcre2-8.so",
+          "apk_name": "libQ40.so",
+          "sha256": "52c7ab426f4f274f630d05ef04c852153f4bb7e78ae178ce61cb17e258569bdf",
+          "apk_sha256": "7dea8f5be674710f56b205cf02e08545ccbf97dce3f92b6e51d4e25eaafe7e13"
+        }
+      ],
+      "recipe": "packages/pcre2/build.sh",
+      "package_license": "BSD 3-Clause"
+    },
+    {
+      "name": "pulseaudio",
+      "version": "17.0-5",
+      "archive": "pool/main/p/pulseaudio/pulseaudio_17.0-5_aarch64.deb",
+      "sha256": "4e110e32007fee5aaf67cfa2f35ae67c11ed53f45da857d0def426e2ca66f8c8",
+      "size": 848676,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libpulse.so",
+          "input_name": "libpulse.so",
+          "apk_name": "libQ41.so",
+          "sha256": "b387a683f7a9c8fde2fb2396dce8184aaa8231740467efd46d49a4b0abc373aa",
+          "apk_sha256": "a7f1b18b8c3a263a7f738f78adb6534ee86e5efe0d40e7b2b871028c856b6d11"
+        },
+        {
+          "member": "data/data/com.termux/files/usr/lib/pulseaudio/libpulsecommon-17.0.so",
+          "input_name": "libpulsecommon-17.0.so",
+          "apk_name": "libQ42.so",
+          "sha256": "e4b03fd33d52e221e9c28d24b3a7b8da3d2a9db0f927eb58dc14cbe28de350bd",
+          "apk_sha256": "9c8dae7f17e8f8ec52906883a80ee044228a88727a1dff436724b0b21108f636"
+        }
+      ],
+      "recipe": "packages/pulseaudio/build.sh",
+      "package_license": "GPL-2.0"
+    },
+    {
+      "name": "qemu-system-aarch64-headless",
+      "version": "1:11.1.4",
+      "archive": "pool/main/q/qemu-system-aarch64-headless/qemu-system-aarch64-headless_1:11.1.4_aarch64.deb",
+      "sha256": "0bc8b546142793b989cebf49c2d25bd3e8939579769b34a0f938fe39194ee0a9",
+      "size": 3750256,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/bin/qemu-system-aarch64",
+          "input_name": "qemu-system-aarch64",
+          "apk_name": "libpanelqemu.so",
+          "sha256": "41259ebd70729dff29d462a2e51cb101bc0b2b90f89a50ef1ebd51189cffa074",
+          "apk_sha256": "b55828fa3e19f8b9df41b41e44fba3334d431c7af79b10095a0323a3ab009791"
+        }
+      ],
+      "recipe": "packages/qemu-system-x86-64-headless/qemu-system-aarch64-headless.subpackage.sh",
+      "package_license": "GPL-2.0"
+    },
+    {
+      "name": "zlib",
+      "version": "1.4",
+      "archive": "pool/main/z/zlib/zlib_1.4_aarch64.deb",
+      "sha256": "e3027565ae50bcd8ba5113c988b589754ae192c9cc3e6afbe3e4ed7c06b2598e",
+      "size": 63780,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libz.so.1.4",
+          "input_name": "libz.so.1",
+          "apk_name": "libQ44.so",
+          "sha256": "df5e95e3ea1ffb8f2e0dcebfc43a6c0824b6aebec11752ad8f8764123e24f8a6",
+          "apk_sha256": "733e0c2995f18ad0bf152c86e72bad5906b6ff3b55ce5f3e1bcd561bb76584af"
+        }
+      ],
+      "recipe": "packages/zlib/build.sh",
+      "package_license": "ZLIB"
+    },
+    {
+      "name": "zstd",
+      "version": "1.6.0",
+      "archive": "pool/main/z/zstd/zstd_1.6.0_aarch64.deb",
+      "sha256": "c487af7d68664585cc5187330acc7a7a054614cb742fcbb1d8a62e214bb3368a",
+      "size": 321312,
+      "members": [
+        {
+          "member": "data/data/com.termux/files/usr/lib/libzstd.so.1.6.0",
+          "input_name": "libzstd.so.1",
+          "apk_name": "libQ45.so",
+          "sha256": "ec130af1c1f89d8e6d4d3befd72490e7d0ccc04ef3934fe916d2840928647743",
+          "apk_sha256": "b4db10c235aaf978ab4ce1931e045c678760266d8d8e8712afd35f952f8420f5"
+        }
+      ],
+      "recipe": "packages/zstd/build.sh",
+      "package_license": "GPL-2.0"
+    }
+  ],
+  "recipe_archive_sha256": "875d62f674f7eea9dc6be4be00b8a2a994eba3165b784c498b5a8207d9a31084"
+}

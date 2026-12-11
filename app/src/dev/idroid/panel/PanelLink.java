@@ -51,6 +51,7 @@ final class PanelLink {
     private final LinkedBlockingQueue<byte[]> outgoing = new LinkedBlockingQueue<>();
     private volatile boolean running = true;
     private boolean started;
+    private boolean tcpPictures;
     private int port = PORT;
     private volatile Socket socket;
     private long touchTime;  // the time the server has for the touches and samples that follow
@@ -62,9 +63,10 @@ final class PanelLink {
         this.context = context;
     }
 
-    synchronized void start(int port) {
+    synchronized void start(int port, boolean tcpPictures) {
         if (!running || started || port <= 0) return;
         this.port = port;
+        this.tcpPictures = tcpPictures;
         started = true;
         sensors = new MotionSensors(context, this);
         reader = new Thread(this::readLoop, "panel-link-in");
@@ -171,7 +173,7 @@ final class PanelLink {
                     socket = s;
                 }
                 // The pictures the GPU's host shows come as its buffers (DisplayLink), not here.
-                if (DisplayLink.LOADED) send(packet(NO_PICTURES).putInt(1).putInt(0).putInt(0).putInt(0));
+                if (!tcpPictures && DisplayLink.LOADED) send(packet(NO_PICTURES).putInt(1).putInt(0).putInt(0).putInt(0));
                 sendRinger();
                 listener.onConnection(this, true);
                 notified = true;

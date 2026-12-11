@@ -145,6 +145,11 @@ public final class SettingsActivity extends Activity {
             String detail = d.system + " " + d.version + (now ? " · " + getString(R.string.settings_device_current) : "");
             row(g, d.name, detail, v -> { if (!now) switchTo(d); });
         }
+        if (SoftVm.available(this)) {
+            boolean enabled = SoftVm.selected(this);
+            row(g, getString(R.string.soft_cpu), getString(enabled ? R.string.soft_cpu_on : R.string.soft_cpu_off),
+                    v -> changeSystem(Device.PHONE, !enabled));
+        }
         if (Device.current(this) == Device.WATCH) {
             // On a wrist by default: a watch on its charger shows Nightstand mode when left alone.
             boolean on = BatteryLink.watchOnCharger(this);
@@ -167,19 +172,29 @@ public final class SettingsActivity extends Activity {
      * firmware is downloaded or installed: that is the current device's.
      */
     private void switchTo(Device d) {
+        changeSystem(d, null);
+    }
+
+    private void changeSystem(Device d, Boolean software) {
         if (DownloadService.running()) {
             android.widget.Toast.makeText(this, R.string.settings_device_busy, android.widget.Toast.LENGTH_LONG).show();
             return;
         }
         new android.app.AlertDialog.Builder(this)
-                .setTitle(getString(R.string.settings_device_switch, d.name))
-                .setMessage(getString(R.string.settings_device_switch_detail, Device.current(this).name))
+                .setTitle(software == null ? getString(R.string.settings_device_switch, d.name) : getString(R.string.soft_cpu))
+                .setMessage(software == null ? getString(R.string.settings_device_switch_detail, Device.current(this).name)
+                        : getString(software ? R.string.soft_cpu_enable : R.string.soft_cpu_disable))
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, (dialog, which) -> {
                     final android.content.Context app = getApplicationContext();
                     new Thread(() -> {
-                        Kernel.switchTo(app, d);
+                        boolean changed = software == null ? Kernel.switchTo(app, d) : Kernel.softwareCpu(app, software);
                         runOnUiThread(() -> {
+                            if (!changed) {
+                                android.widget.Toast.makeText(this, R.string.soft_cpu_change_failed,
+                                        android.widget.Toast.LENGTH_LONG).show();
+                                return;
+                            }
                             startActivity(new android.content.Intent(app, MainActivity.class)
                                     .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK
                                             | android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK));

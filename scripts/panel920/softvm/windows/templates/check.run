@@ -1,0 +1,2 @@
+current=$(state) || exit 3
+if [ "$current" != idle ]; then echo running; elif prepared; then echo prepared; else echo setup; fi

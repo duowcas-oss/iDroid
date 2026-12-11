@@ -1,0 +1,125 @@
+@echo off
+setlocal EnableExtensions DisableDelayedExpansion
+set "NOPAUSE="
+if /i "%~1"=="--no-pause" set "NOPAUSE=1"
+pushd "%~dp0" || goto :unwritable
+set "APK=Panel-920-v0.5.6-arm64.apk"
+set "EXPECTED=@APK_SHA256@"
+set "ADB="
+if exist "%~dp0adb.exe" set "ADB=%~dp0adb.exe"
+if not defined ADB if exist "%~dp0..\adb.exe" set "ADB=%~dp0..\adb.exe"
+if not defined ADB if exist "%~dp0platform-tools\adb.exe" set "ADB=%~dp0platform-tools\adb.exe"
+if not defined ADB for %%I in (adb.exe) do set "ADB=%%~$PATH:I"
+:make_output
+set "OUT=Panel920-CPU-run-%RANDOM%-%RANDOM%-%RANDOM%"
+if exist "%OUT%\" goto :make_output
+mkdir "%OUT%" 2>nul || goto :unwritable
+set "REPORT=%OUT%\Panel920-CPU.txt"
+set "STATUS=1"
+type nul > "%REPORT%"
+if not defined ADB goto :noadb
+if not exist "%APK%" goto :incompletekit
+if not exist preflight.sh goto :incompletekit
+if not exist boot.sh goto :incompletekit
+echo Checking the APK and USB connection...
+certutil -hashfile "%APK%" SHA256 > "%OUT%\hash.tmp" 2>nul
+if errorlevel 1 goto :badhash
+set "ACTUAL="
+for /f "usebackq skip=1 delims=" %%L in ("%OUT%\hash.tmp") do if not defined ACTUAL set "ACTUAL=%%L"
+if not defined ACTUAL goto :badhash
+set "ACTUAL=%ACTUAL: =%"
+if /i not "%ACTUAL%"=="%EXPECTED%" goto :badhash
+echo CHECK APK_SHA256_OK>>"%REPORT%"
+"%ADB%" -d get-serialno > "%OUT%\serial.tmp" 2>nul
+if errorlevel 1 goto :nousb
+findstr /r /x "[A-Za-z0-9][A-Za-z0-9._-]*" "%OUT%\serial.tmp" >nul || goto :nousb
+findstr /r /v /x "[A-Za-z0-9][A-Za-z0-9._-]*" "%OUT%\serial.tmp" >nul && goto :nousb
+set "SERIAL="
+for /f "usebackq delims=" %%S in ("%OUT%\serial.tmp") do (
+  if defined SERIAL goto :nousb
+  set "SERIAL=%%S"
+)
+if not defined SERIAL goto :nousb
+if /i "%SERIAL%"=="unknown" goto :nousb
+set "PHASE=preflight"
+"%ADB%" -s "%SERIAL%" shell -T sh -s < preflight.sh > "%OUT%\device.tmp" 2>nul
+set "DEVRC=%ERRORLEVEL%"
+findstr /x /c:"INSTALL_REQUIRED" /c:"ALREADY_INSTALLED" "%OUT%\device.tmp" > "%OUT%\decision.tmp" || goto :terminal
+if not "%DEVRC%"=="0" goto :transport
+findstr /v /x /c:"INSTALL_REQUIRED" /c:"ALREADY_INSTALLED" "%OUT%\device.tmp" >nul && goto :transport
+set "DECISION="
+for /f "usebackq delims=" %%D in ("%OUT%\decision.tmp") do (
+  if defined DECISION goto :transport
+  set "DECISION=%%D"
+)
+if "%DECISION%"=="INSTALL_REQUIRED" goto :install
+if not "%DECISION%"=="ALREADY_INSTALLED" goto :transport
+echo CHECK already-installed-v0.5.6>>"%REPORT%"
+goto :launch
+:install
+echo Updating Panel 920 and keeping its data. If the phone asks, confirm the update.
+"%ADB%" -s "%SERIAL%" install -r "%APK%" > "%OUT%\install.tmp" 2>&1
+if errorlevel 1 goto :installfailed
+findstr /x /i /c:"Success" "%OUT%\install.tmp" >nul || goto :installfailed
+echo CHECK updated-to-v0.5.6>>"%REPORT%"
+:launch
+echo Starting the software CPU test. Keep USB connected.
+set "PHASE=boot"
+"%ADB%" -s "%SERIAL%" shell -T sh -s < boot.sh > "%OUT%\device.tmp" 2>nul
+set "DEVRC=%ERRORLEVEL%"
+:terminal
+findstr /b /c:"CHECK " /c:"DETAIL " "%OUT%\device.tmp" >>"%REPORT%"
+findstr /b /c:"RESULT " "%OUT%\device.tmp" > "%OUT%\outcome.tmp" || goto :transport
+set CODES=/c:"RESULT BOOT_CONFIRMED" /c:"RESULT ALREADY_RUNNING" /c:"RESULT DEVICE_UNAVAILABLE" /c:"RESULT WRONG_DEVICE" /c:"RESULT SETUP_REQUIRED" /c:"RESULT PRIVATE_STATE_UNAVAILABLE" /c:"RESULT APK_MISMATCH" /c:"RESULT ACTIVITY_FAILED" /c:"RESULT NOT_STARTED" /c:"RESULT BOOT_TIMEOUT" /c:"RESULT VM_EXITED" /c:"RESULT REQUEST_REJECTED" /c:"RESULT REQUEST_PENDING" /c:"RESULT LOG_UNAVAILABLE" /c:"RESULT APP_MISMATCH"
+findstr /v /x %CODES% "%OUT%\outcome.tmp" >nul && goto :transport
+set "OUTCOME="
+for /f "usebackq tokens=2" %%R in ("%OUT%\outcome.tmp") do (
+  if defined OUTCOME goto :transport
+  set "OUTCOME=%%R"
+)
+if not defined OUTCOME goto :transport
+if not "%OUTCOME%"=="BOOT_CONFIRMED" goto :finish
+if not "%PHASE%"=="boot" goto :transport
+if not "%DEVRC%"=="0" goto :transport
+set "STATUS=0"
+goto :finish
+:installfailed
+"%ADB%" -s "%SERIAL%" get-state > "%OUT%\state.tmp" 2>nul
+if errorlevel 1 goto :transport
+findstr /x /c:"device" "%OUT%\state.tmp" >nul || goto :transport
+set "OUTCOME=APP_MISMATCH"
+findstr /i /c:"INSTALL_FAILED_UPDATE_INCOMPATIBLE" "%OUT%\install.tmp" >nul && goto :finish
+set "OUTCOME=UPDATE_FAILED"
+goto :finish
+:transport
+echo DETAIL USB-test-result-incomplete>>"%REPORT%"
+set "OUTCOME=DEVICE_UNAVAILABLE"
+goto :finish
+:nousb
+echo DETAIL connect-one-USB-phone-and-authorize-USB-debugging>>"%REPORT%"
+set "OUTCOME=DEVICE_UNAVAILABLE"
+goto :finish
+:noadb
+echo DETAIL extract-this-folder-inside-platform-tools>>"%REPORT%"
+set "OUTCOME=SETUP_REQUIRED"
+goto :finish
+:incompletekit
+echo DETAIL extract-all-files-including-the-APK>>"%REPORT%"
+set "OUTCOME=SETUP_REQUIRED"
+goto :finish
+:badhash
+echo DETAIL local-APK-SHA256-check-failed>>"%REPORT%"
+set "OUTCOME=APK_MISMATCH"
+:finish
+echo RESULT %OUTCOME%>>"%REPORT%"
+for %%F in (hash.tmp serial.tmp decision.tmp device.tmp install.tmp state.tmp outcome.tmp) do if exist "%OUT%\%%F" del /q "%OUT%\%%F" 2>nul
+type "%REPORT%"
+echo.
+echo Report: "%CD%\%REPORT%"
+popd
+if not defined NOPAUSE pause
+exit /b %STATUS%
+:unwritable
+echo Extract the kit into a writable folder and try again.
+if not defined NOPAUSE pause
+exit /b 1

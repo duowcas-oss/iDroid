@@ -1,0 +1,733 @@
+{
+  "recipes": [
+    {
+      "recipe": "packages/alsa-lib/build.sh",
+      "downloads": [
+        {
+          "url": "https://github.com/alsa-project/alsa-lib/archive/refs/tags/v1.2.16.1.tar.gz",
+          "sha256": "8df8253c6349cf309903c1dd7752efe783c1f456913c9d722bdb5731271c0988",
+          "size": 872273,
+          "mirror": "https://codeload.github.com/alsa-project/alsa-lib/tar.gz/refs/tags/v1.2.16.1",
+          "file": "alsa-lib/v1.2.16.1.tar.gz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/argp/build.sh",
+      "downloads": [
+        {
+          "url": "https://github.com/argp-standalone/argp-standalone/archive/refs/tags/1.5.0.tar.gz",
+          "sha256": "c29eae929dfebd575c38174f2c8c315766092cec99a8f987569d0cad3c6d64f6",
+          "size": 65889,
+          "mirror": "https://codeload.github.com/argp-standalone/argp-standalone/tar.gz/refs/tags/1.5.0",
+          "file": "argp/1.5.0.tar.gz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/dbus/build.sh",
+      "downloads": [
+        {
+          "url": "https://dbus.freedesktop.org/releases/dbus/dbus-1.16.6.tar.xz",
+          "sha256": "b22886548ec21a2a8347b47f32f0b97ec911c4cac86c421dc1e9ac52ed4d354a",
+          "size": 1126320,
+          "file": "dbus/dbus-1.16.6.tar.xz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/dtc/build.sh",
+      "downloads": [
+        {
+          "url": "https://git.kernel.org/pub/scm/utils/dtc/dtc.git/snapshot/dtc-1.8.1.tar.gz",
+          "sha256": "74b50bb19134f6562490afea53e59953dd6c4afb17e5ccb60be32221262d3390",
+          "size": 227833,
+          "file": "dtc/dtc-1.8.1.tar.gz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/glib/build.sh",
+      "downloads": [
+        {
+          "url": "https://download.gnome.org/sources/glib/2.90/glib-2.90.2.tar.xz",
+          "sha256": "edf473b4f5ee70a31d2410622ee605dc4a2c8c46dbc0ec53c9abbaf3960232fd",
+          "size": 5880164,
+          "file": "glib/glib-2.90.2.tar.xz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/gst-plugins-base/build.sh",
+      "downloads": [
+        {
+          "url": "https://gstreamer.freedesktop.org/src/gst-plugins-base/gst-plugins-base-1.28.10.tar.xz",
+          "sha256": "b8794b37bf24ab961444a32e4584d80718ef46f6172b5894a1cff472703520ab",
+          "size": 2592156,
+          "file": "gst-plugins-base/gst-plugins-base-1.28.10.tar.xz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/gstreamer/build.sh",
+      "downloads": [
+        {
+          "url": "https://gstreamer.freedesktop.org/src/gstreamer/gstreamer-1.28.10.tar.xz",
+          "sha256": "041320e1889a998af84084546dbc4028d977727c4b9e247e67b6716dc0e597f8",
+          "size": 1981488,
+          "file": "gstreamer/gstreamer-1.28.10.tar.xz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/jack2/build.sh",
+      "downloads": [
+        {
+          "url": "https://github.com/jackaudio/jack2/archive/refs/tags/v1.9.22.tar.gz",
+          "sha256": "1e42b9fc4ad7db7befd414d45ab2f8a159c0b30fcd6eee452be662298766a849",
+          "size": 933448,
+          "mirror": "https://codeload.github.com/jackaudio/jack2/tar.gz/refs/tags/v1.9.22",
+          "file": "jack2/v1.9.22.tar.gz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/libandroid-execinfo/build.sh",
+      "downloads": []
+    },
+    {
+      "recipe": "packages/libandroid-shmem/build.sh",
+      "downloads": [
+        {
+          "url": "https://github.com/termux/libandroid-shmem/archive/refs/tags/v0.7.tar.gz",
+          "sha256": "1e5ff8459bc0a8c229dd8a94b27d119987e09ef3414331c2b5ebfff20b98e867",
+          "size": 8891,
+          "mirror": "https://codeload.github.com/termux/libandroid-shmem/tar.gz/refs/tags/v0.7",
+          "file": "libandroid-shmem/v0.7.tar.gz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/libandroid-support/build.sh",
+      "downloads": [
+        {
+          "url": "https://github.com/termux/libandroid-support/archive/refs/tags/v29.tar.gz",
+          "sha256": "8f74ce0f9cf70ec29f548696c248cac0ba560a2d8916a0fe1cf9316d5f167a80",
+          "size": 12699,
+          "mirror": "https://codeload.github.com/termux/libandroid-support/tar.gz/refs/tags/v29",
+          "file": "libandroid-support/v29.tar.gz"
+        },
+        {
+          "url": "https://github.com/termux/wcwidth/archive/refs/tags/v4.tar.gz",
+          "sha256": "08489e00f797ffb3b71f9c1894c83e5ebe12c90a2ee0e1f9dc7c6eb29a2ff1a8",
+          "size": 12096,
+          "mirror": "https://codeload.github.com/termux/wcwidth/tar.gz/refs/tags/v4",
+          "file": "libandroid-support/v4.tar.gz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/libandroid-sysv-semaphore/build.sh",
+      "downloads": []
+    },
+    {
+      "recipe": "packages/libbz2/build.sh",
+      "downloads": [
+        {
+          "url": "https://fossies.org/linux/misc/bzip2-1.0.8.tar.xz",
+          "sha256": "47fd74b2ff83effad0ddf62074e6fad1f6b4a77a96e121ab421c20a216371a1f",
+          "size": 676224,
+          "file": "libbz2/bzip2-1.0.8.tar.xz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/libc++/build.sh",
+      "downloads": [
+        {
+          "url": "https://dl.google.com/android/repository/android-ndk-r30-linux.zip",
+          "sha256": "753611f410d002cfcd3f3dc2ef49aad532089d3180b436c060a90bf0fcb64df2",
+          "role": "build-toolchain",
+          "size": 738633529
+        }
+      ]
+    },
+    {
+      "recipe": "packages/libcurl/build.sh",
+      "downloads": [
+        {
+          "url": "https://github.com/curl/curl/releases/download/curl-8_24_0/curl-8.24.0.tar.xz",
+          "sha256": "fc2186817a3966cc99567da5d7284bcd5ed0538d654a634f666ebeeeebe4b174",
+          "size": 3043492,
+          "file": "libcurl/curl-8.24.0.tar.xz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/libdb/build.sh",
+      "downloads": [
+        {
+          "url": "https://fossies.org/linux/misc/db-18.1.40.tar.gz",
+          "sha256": "0cecb2ef0c67b166de93732769abdeba0555086d51de1090df325e18ee8da9c8",
+          "size": 30763705,
+          "file": "libdb/db-18.1.40.tar.gz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/libelf/build.sh",
+      "downloads": [
+        {
+          "url": "https://sourceware.org/elfutils/ftp/0.197/elfutils-0.197.tar.bz2",
+          "sha256": "1fdf525f22dcf796d99a99ba3ea00a1f7b1ae5421bc62e8443a708920b99b904",
+          "size": 12225442,
+          "file": "libelf/elfutils-0.197.tar.bz2"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/libffi/build.sh",
+      "downloads": [
+        {
+          "url": "https://github.com/libffi/libffi/releases/download/v3.8.3/libffi-3.8.3.tar.gz",
+          "sha256": "ec4eced49619165c5a18a66b00a0a501250e74eb1b0e7b6547c8beabf95a98e2",
+          "size": 1773474,
+          "file": "libffi/libffi-3.8.3.tar.gz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/libflac/build.sh",
+      "downloads": [
+        {
+          "url": "https://downloads.xiph.org/releases/flac/flac-1.5.0.tar.xz",
+          "sha256": "f2c1c76592a82ffff8413ba3c4a1299b6c7ab06c734dee03fd88630485c2b920",
+          "size": 1078872,
+          "file": "libflac/flac-1.5.0.tar.xz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/libgmp/build.sh",
+      "downloads": [
+        {
+          "url": "https://mirrors.kernel.org/gnu/gmp/gmp-6.3.0.tar.xz",
+          "sha256": "a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898",
+          "size": 2094196,
+          "mirror": "https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.xz",
+          "file": "libgmp/gmp-6.3.0.tar.xz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/libgnutls/build.sh",
+      "downloads": [
+        {
+          "url": "https://www.gnupg.org/ftp/gcrypt/gnutls/v3.8/gnutls-3.8.14.tar.xz",
+          "sha256": "7e2d258071f5db9620aa7ff34259331d004f7beafa3eb18560cfaf60acfbf02a",
+          "size": 7375044,
+          "file": "libgnutls/gnutls-3.8.14.tar.xz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/libiconv/build.sh",
+      "downloads": [
+        {
+          "url": "https://mirrors.kernel.org/gnu/libiconv/libiconv-1.19.1.tar.gz",
+          "sha256": "9a06844846d664d7122161700c10a64480d7c7bcead3091925a785b38c91edab",
+          "size": 5895620,
+          "mirror": "https://ftp.gnu.org/gnu/libiconv/libiconv-1.19.1.tar.gz",
+          "file": "libiconv/libiconv-1.19.1.tar.gz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/libidn2/build.sh",
+      "downloads": [
+        {
+          "url": "https://mirrors.kernel.org/gnu/libidn/libidn2-2.3.8.tar.gz",
+          "sha256": "f557911bf6171621e1f72ff35f5b1825bb35b52ed45325dcdee931e5d3c0787a",
+          "size": 2234804,
+          "mirror": "https://ftp.gnu.org/gnu/libidn/libidn2-2.3.8.tar.gz",
+          "file": "libidn2/libidn2-2.3.8.tar.gz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/libjpeg-turbo/build.sh",
+      "downloads": [
+        {
+          "url": "https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/3.2.1/libjpeg-turbo-3.2.1.tar.gz",
+          "sha256": "c27ad72a68da151177929aa969ae773a2da5ac2af9ce946079314fdac8cece7f",
+          "size": 2549854,
+          "file": "libjpeg-turbo/libjpeg-turbo-3.2.1.tar.gz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/liblz4/build.sh",
+      "downloads": [
+        {
+          "url": "https://github.com/lz4/lz4/archive/refs/tags/v1.11.1.tar.gz",
+          "sha256": "683fed08a844ad012196381e40badf80c0bbe4962959761416d41c9e67d77ec7",
+          "size": 553363,
+          "mirror": "https://codeload.github.com/lz4/lz4/tar.gz/refs/tags/v1.11.1",
+          "file": "liblz4/v1.11.1.tar.gz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/liblzma/build.sh",
+      "downloads": [
+        {
+          "url": "https://github.com/tukaani-project/xz/releases/download/v5.8.5/xz-5.8.5.tar.xz",
+          "sha256": "753b33d20371fc0765e202763ef7771000b255fcb0b73951cf8c2baa86be47d2",
+          "size": 1677716,
+          "file": "liblzma/xz-5.8.5.tar.xz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/liblzo/build.sh",
+      "downloads": [
+        {
+          "url": "https://www.oberhumer.com/opensource/lzo/download/lzo-2.10.tar.gz",
+          "sha256": "c0f892943208266f9b6543b3ae308fab6284c5c90e627931446fb49b4221a072",
+          "size": 600622,
+          "file": "liblzo/lzo-2.10.tar.gz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/libmp3lame/build.sh",
+      "downloads": [
+        {
+          "url": "https://downloads.sourceforge.net/project/lame/lame/4.1/lame-4.1.tar.gz",
+          "sha256": "9e429838b6f7d222c1c8b13aba22adf51a3dbb5e85ef835a1a9dc3d17967bb11",
+          "size": 3113779,
+          "file": "libmp3lame/lame-4.1.tar.gz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/libmpg123/build.sh",
+      "downloads": [
+        {
+          "url": "https://downloads.sourceforge.net/sourceforge/mpg123/mpg123-1.33.7.tar.bz2",
+          "sha256": "31d0e35a4ca567ec9b5ebda6c3062bb4435d6d3eacd6ef0d95cadd7854dc03ee",
+          "size": 1126376,
+          "file": "libmpg123/mpg123-1.33.7.tar.bz2"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/libnettle/build.sh",
+      "downloads": [
+        {
+          "url": "https://mirrors.kernel.org/gnu/nettle/nettle-3.10.2.tar.gz",
+          "sha256": "fe9ff51cb1f2abb5e65a6b8c10a92da0ab5ab6eaf26e7fc2b675c45f1fb519b5",
+          "size": 2644644,
+          "mirror": "https://ftp.gnu.org/gnu/nettle/nettle-3.10.2.tar.gz",
+          "file": "libnettle/nettle-3.10.2.tar.gz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/libnghttp2/build.sh",
+      "downloads": [
+        {
+          "url": "https://github.com/nghttp2/nghttp2/releases/download/v1.71.0/nghttp2-1.71.0.tar.xz",
+          "sha256": "c0f55121d88650e4b9227aec28cebaf664d2417ca60fe70be0f8d38829f52116",
+          "size": 1995680,
+          "file": "libnghttp2/nghttp2-1.71.0.tar.xz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/libnghttp3/build.sh",
+      "downloads": [
+        {
+          "url": "https://github.com/ngtcp2/nghttp3/releases/download/v1.19.0/nghttp3-1.19.0.tar.xz",
+          "sha256": "228e17f5cc3d4de7bfced9912bd09de30e7f45741cc47503cf88d3fa9209e155",
+          "size": 418660,
+          "file": "libnghttp3/nghttp3-1.19.0.tar.xz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/libngtcp2/build.sh",
+      "downloads": [
+        {
+          "url": "https://github.com/ngtcp2/ngtcp2/releases/download/v1.26.0/ngtcp2-1.26.0.tar.gz",
+          "sha256": "85174d674e7f8fd911a827c6e483fd417b21b1f54d7853dac464cee446c8d35f",
+          "size": 1290712,
+          "file": "libngtcp2/ngtcp2-1.26.0.tar.gz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/libogg/build.sh",
+      "downloads": [
+        {
+          "url": "https://github.com/xiph/ogg/releases/download/v1.3.6/libogg-1.3.6.tar.xz",
+          "sha256": "5c8253428e181840cd20d41f3ca16557a9cc04bad4a3d04cce84808677fa1061",
+          "size": 439952,
+          "file": "libogg/libogg-1.3.6.tar.xz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/libopus/build.sh",
+      "downloads": [
+        {
+          "url": "https://downloads.xiph.org/releases/opus/opus-1.6.1.tar.gz",
+          "sha256": "6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1",
+          "size": 10472813,
+          "file": "libopus/opus-1.6.1.tar.gz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/liborc/build.sh",
+      "downloads": [
+        {
+          "url": "https://gitlab.freedesktop.org/gstreamer/orc/-/archive/0.4.44/orc-0.4.44.tar.gz",
+          "sha256": "f497abd377b0784913a1052b3d6ca324821564ae7b9aa5d55cede5705a177c15",
+          "size": 470782,
+          "file": "liborc/orc-0.4.44.tar.gz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/libpixman/build.sh",
+      "downloads": [
+        {
+          "url": "https://cairographics.org/releases/pixman-0.46.4.tar.gz",
+          "sha256": "d09c44ebc3bd5bee7021c79f922fe8fb2fb57f7320f55e97ff9914d2346a591c",
+          "size": 827198,
+          "file": "libpixman/pixman-0.46.4.tar.gz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/libpng/build.sh",
+      "downloads": [
+        {
+          "url": "https://github.com/pnggroup/libpng/archive/refs/tags/v1.6.59.tar.gz",
+          "sha256": "2540302a1844ad2b2b501977abecfa850f265f97b78f065a712ab4074a89f5b5",
+          "size": 1600400,
+          "mirror": "https://codeload.github.com/pnggroup/libpng/tar.gz/refs/tags/v1.6.59",
+          "file": "libpng/v1.6.59.tar.gz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/libsamplerate/build.sh",
+      "downloads": [
+        {
+          "url": "https://github.com/libsndfile/libsamplerate/archive/refs/tags/0.2.2.tar.gz",
+          "sha256": "16e881487f184250deb4fcb60432d7556ab12cb58caea71ef23960aec6c0405a",
+          "size": 3954784,
+          "mirror": "https://codeload.github.com/libsndfile/libsamplerate/tar.gz/refs/tags/0.2.2",
+          "file": "libsamplerate/0.2.2.tar.gz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/libsasl/build.sh",
+      "downloads": [
+        {
+          "url": "https://fossies.org/linux/misc/cyrus-sasl-2.1.28.tar.xz",
+          "sha256": "67f1945057d679414533a30fe860aeb2714f5167a8c03041e023a65f629a9351",
+          "size": 1645716,
+          "file": "libsasl/cyrus-sasl-2.1.28.tar.xz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/libslirp/build.sh",
+      "downloads": [
+        {
+          "url": "https://gitlab.freedesktop.org/slirp/libslirp/-/archive/v4.9.7/libslirp-v4.9.7.tar.gz",
+          "sha256": "d2567fa06a6357c7755d61c67293b2c0bf069b3f2173bde6b76cf768529a1938",
+          "size": 181672,
+          "file": "libslirp/libslirp-v4.9.7.tar.gz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/libsndfile/build.sh",
+      "downloads": [
+        {
+          "url": "https://github.com/libsndfile/libsndfile/archive/refs/tags/1.2.2.tar.gz",
+          "sha256": "ffe12ef8add3eaca876f04087734e6e8e029350082f3251f565fa9da55b52121",
+          "size": 684875,
+          "mirror": "https://codeload.github.com/libsndfile/libsndfile/tar.gz/refs/tags/1.2.2",
+          "file": "libsndfile/1.2.2.tar.gz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/libspice-server/build.sh",
+      "downloads": [
+        {
+          "url": "https://www.spice-space.org/download/releases/spice-server/spice-0.16.0.tar.bz2",
+          "sha256": "0a6ec9528f05371261bbb2d46ff35e7b5c45ff89bb975a99af95a5f20ff4717d",
+          "size": 1682389,
+          "file": "libspice-server/spice-0.16.0.tar.bz2"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/libssh/build.sh",
+      "downloads": [
+        {
+          "url": "https://www.libssh.org/files/0.12/libssh-0.12.2.tar.xz",
+          "sha256": "49560f677d96e3706a904ac2de1116e25f3680937d51e5c92198fcba4a1c1e9f",
+          "size": 759680,
+          "file": "libssh/libssh-0.12.2.tar.xz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/libssh2/build.sh",
+      "downloads": [
+        {
+          "url": "https://www.libssh2.org/download/libssh2-1.11.1.tar.gz",
+          "sha256": "d9ec76cbe34db98eec3539fe2c899d26b0c837cb3eb466a56b0f109cabf658f7",
+          "size": 1093012,
+          "file": "libssh2/libssh2-1.11.1.tar.gz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/libtasn1/build.sh",
+      "downloads": [
+        {
+          "url": "https://mirrors.kernel.org/gnu/libtasn1/libtasn1-4.21.0.tar.gz",
+          "sha256": "1d8a444a223cc5464240777346e125de51d8e6abf0b8bac742ac84609167dc87",
+          "size": 1816537,
+          "mirror": "https://ftp.gnu.org/gnu/libtasn1/libtasn1-4.21.0.tar.gz",
+          "file": "libtasn1/libtasn1-4.21.0.tar.gz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/libunistring/build.sh",
+      "downloads": [
+        {
+          "url": "https://mirrors.kernel.org/gnu/libunistring/libunistring-1.5.tar.xz",
+          "sha256": "fe89007a8a414ae4790b816b86859e877d3ab135db3c37f06541ff7e85ac344b",
+          "size": 2856424,
+          "mirror": "https://ftp.gnu.org/gnu/libunistring/libunistring-1.5.tar.xz",
+          "file": "libunistring/libunistring-1.5.tar.xz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/libusb/build.sh",
+      "downloads": [
+        {
+          "url": "https://github.com/libusb/libusb/releases/download/v1.0.30/libusb-1.0.30.tar.bz2",
+          "sha256": "fea36f34f9156400209595e300840767ab1a385ede1dc7ee893015aea9c6dbaf",
+          "size": 656112,
+          "file": "libusb/libusb-1.0.30.tar.bz2"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/libusbredir/build.sh",
+      "downloads": [
+        {
+          "url": "https://www.spice-space.org/download/usbredir/usbredir-0.15.0.tar.xz",
+          "sha256": "6dc2a380277688a068191245dac2ab7063a552999d8ac3ad8e841c10ff050961",
+          "size": 70308,
+          "file": "libusbredir/usbredir-0.15.0.tar.xz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/libvorbis/build.sh",
+      "downloads": [
+        {
+          "url": "https://downloads.xiph.org/releases/vorbis/libvorbis-1.3.7.tar.xz",
+          "sha256": "b33cc4934322bcbf6efcbacf49e3ca01aadbea4114ec9589d1b1e9d20f72954b",
+          "size": 1203792,
+          "file": "libvorbis/libvorbis-1.3.7.tar.xz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/ncurses/build.sh",
+      "downloads": [
+        {
+          "url": "https://github.com/ThomasDickey/ncurses-snapshots/archive/5f58399b2de47ed14bdfe3a0cb149293b27893d5.tar.gz",
+          "sha256": "28cd102efe6a2610e830cc79cf270da6ff0427b2022900a9a36d2761522f9576",
+          "size": 3662605,
+          "mirror": "https://codeload.github.com/ThomasDickey/ncurses-snapshots/tar.gz/5f58399b2de47ed14bdfe3a0cb149293b27893d5",
+          "file": "ncurses/5f58399b2de47ed14bdfe3a0cb149293b27893d5.tar.gz"
+        },
+        {
+          "url": "https://dist.schmorp.de/rxvt-unicode/Attic/rxvt-unicode-9.31.tar.bz2",
+          "sha256": "aaa13fcbc149fe0f3f391f933279580f74a96fd312d6ed06b8ff03c2d46672e8",
+          "size": 880148,
+          "file": "ncurses/rxvt-unicode-9.31.tar.bz2"
+        },
+        {
+          "url": "https://github.com/kovidgoyal/kitty/releases/download/v0.51.1/kitty-0.51.1.tar.xz",
+          "sha256": "d10050949feed8bfa584eb28c2a458996aa6e96d9c6b199f8f03980e37c42312",
+          "size": 12471416,
+          "file": "ncurses/kitty-0.51.1.tar.xz"
+        },
+        {
+          "url": "https://github.com/alacritty/alacritty/archive/refs/tags/v0.17.0.tar.gz",
+          "sha256": "38d6527d346cda5c6049332a1f3338a89ea66cd7981b54d4c3ce801b392496f8",
+          "size": 1655583,
+          "mirror": "https://codeload.github.com/alacritty/alacritty/tar.gz/refs/tags/v0.17.0",
+          "file": "ncurses/v0.17.0.tar.gz"
+        },
+        {
+          "url": "https://codeberg.org/dnkl/foot/archive/1.28.0.tar.gz",
+          "sha256": "4296be402b5684d049534598e69db92b918f92beac9dab76b585207045f0b037",
+          "size": 1201047,
+          "file": "ncurses/1.28.0.tar.gz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/openssl/build.sh",
+      "downloads": [
+        {
+          "url": "https://github.com/openssl/openssl/releases/download/openssl-3.6.5/openssl-3.6.5.tar.gz",
+          "sha256": "a2157c2830efdec3788939b00c9b0638306d3f0bbb76dc4832ee503bb397df98",
+          "size": 55078161,
+          "file": "openssl/openssl-3.6.5.tar.gz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/p11-kit/build.sh",
+      "downloads": [
+        {
+          "url": "https://github.com/p11-glue/p11-kit/releases/download/0.26.6/p11-kit-0.26.6.tar.xz",
+          "sha256": "5fda95dc89964af32dbd8e01b139c166717cf96c4fee3d601bcd60bdb23d23c6",
+          "size": 1150004,
+          "file": "p11-kit/p11-kit-0.26.6.tar.xz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/pcre2/build.sh",
+      "downloads": [
+        {
+          "url": "https://github.com/PCRE2Project/pcre2/releases/download/pcre2-10.49/pcre2-10.49.tar.bz2",
+          "sha256": "53c156e1ba416a20da8e65395daa132da0d80e76910424caca3fcdae7831d384",
+          "size": 2185271,
+          "file": "pcre2/pcre2-10.49.tar.bz2"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/pulseaudio/build.sh",
+      "downloads": [
+        {
+          "url": "https://codeload.github.com/pulseaudio/pulseaudio/tar.gz/1f020889c9aa44ea0f63d7222e8c2b62c3f45f68",
+          "sha256": "0ccee8a0c9653badc668cf11f0eaad97a1febb85afa82c24c2d1935926446e3b",
+          "size": 2835842,
+          "file": "pulseaudio/pulseaudio-v17.0-1f020889.tar.gz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/qemu-system-x86-64-headless/build.sh",
+      "downloads": [
+        {
+          "url": "https://download.qemu.org/qemu-11.1.4.tar.xz",
+          "sha256": "2ec793f6eb71425797906837e05f7539df2ba580810d5bcfcbb06f2dc9b07458",
+          "size": 141844288,
+          "file": "qemu-system-x86-64-headless/qemu-11.1.4.tar.xz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/zlib/build.sh",
+      "downloads": [
+        {
+          "url": "https://github.com/madler/zlib/releases/download/v1.4/zlib-1.4.tar.xz",
+          "sha256": "4f11c512053d7bab8d9e9b89bde3575add3e4c50a383b42ef6cb837035fc5a7c",
+          "size": 1320316,
+          "file": "zlib/zlib-1.4.tar.xz"
+        }
+      ]
+    },
+    {
+      "recipe": "packages/zstd/build.sh",
+      "downloads": [
+        {
+          "url": "https://github.com/facebook/zstd/archive/refs/tags/v1.6.0.tar.gz",
+          "sha256": "289bb207935e5b4f241239f9832e665fa6b9636c3f87f479e125371e13842b8e",
+          "size": 2583537,
+          "mirror": "https://codeload.github.com/facebook/zstd/tar.gz/refs/tags/v1.6.0",
+          "file": "zstd/v1.6.0.tar.gz"
+        }
+      ]
+    }
+  ],
+  "supplementary_sources": [
+    {
+      "file": "termux-packages-50bbf2772525568076e229083a1d3f085e3975ca.tar.gz",
+      "url": "https://codeload.github.com/termux/termux-packages/tar.gz/50bbf2772525568076e229083a1d3f085e3975ca",
+      "sha256": "875d62f674f7eea9dc6be4be00b8a2a994eba3165b784c498b5a8207d9a31084",
+      "size": 9719227
+    },
+    {
+      "file": "android-ndk-r30/android-llvm-build.tar.gz",
+      "url": "https://android.googlesource.com/toolchain/llvm_android/+archive/9e20ac0b949feedcfe3da791189310f6ebcbc7a8.tar.gz",
+      "sha256": "4aeed1bd6042674b005248bf330c451758bfa5d5844cba97e12cf0f7e28e90da",
+      "size": 484222
+    },
+    {
+      "file": "android-ndk-r30/cmake.tar.gz",
+      "url": "https://android.googlesource.com/toolchain/llvm-project/+archive/9f872551d3c681d06fd303b36f16ed5c274735eb/cmake.tar.gz",
+      "sha256": "b30477d921e3a76f8014f5870a9d90e9438f42d38c7e5f030b91bc0fd18927e8",
+      "size": 9902
+    },
+    {
+      "file": "android-ndk-r30/compiler-rt.tar.gz",
+      "url": "https://android.googlesource.com/toolchain/llvm-project/+archive/9f872551d3c681d06fd303b36f16ed5c274735eb/compiler-rt.tar.gz",
+      "sha256": "f8661eee58b0c430b2e47792b50e5a7a6425d98b27f053be24a2e3e54ea92cde",
+      "size": 4543279
+    },
+    {
+      "file": "android-ndk-r30/libcxx.tar.gz",
+      "url": "https://android.googlesource.com/toolchain/llvm-project/+archive/9f872551d3c681d06fd303b36f16ed5c274735eb/libcxx.tar.gz",
+      "sha256": "0c180454fa2cb7aa4d03ffe114515b62e7967d94a6c4f6232a66bdf572778639",
+      "size": 8523632
+    },
+    {
+      "file": "android-ndk-r30/libcxxabi.tar.gz",
+      "url": "https://android.googlesource.com/toolchain/llvm-project/+archive/9f872551d3c681d06fd303b36f16ed5c274735eb/libcxxabi.tar.gz",
+      "sha256": "51947e6fe9bdd376ff5fa65fe188c366b2ec672c754d21821ba9a3566c17d8ec",
+      "size": 806802
+    },
+    {
+      "file": "android-ndk-r30/libunwind.tar.gz",
+      "url": "https://android.googlesource.com/toolchain/llvm-project/+archive/9f872551d3c681d06fd303b36f16ed5c274735eb/libunwind.tar.gz",
+      "sha256": "34e3c1a67ddd715c6177d3d7289999a98d65c82b2a9f07d63bb9f3aab63d7384",
+      "size": 168187
+    },
+    {
+      "file": "android-ndk-r30/ndk-release.xml.base64",
+      "url": "https://android.googlesource.com/platform/manifest/+/refs/tags/ndk-r30/default.xml?format=TEXT",
+      "sha256": "e9e76f1f8e73d9ad5e807d0f435d45ff33ea51a87c88595a90ace50fc11efe6a",
+      "size": 3908
+    },
+    {
+      "file": "android-ndk-r30/runtimes.tar.gz",
+      "url": "https://android.googlesource.com/toolchain/llvm-project/+archive/9f872551d3c681d06fd303b36f16ed5c274735eb/runtimes.tar.gz",
+      "sha256": "b8305ce6368bc6ace95736dd954dd0c5112677b213a4732387d39849d8f679c0",
+      "size": 8825
+    }
+  ]
+}

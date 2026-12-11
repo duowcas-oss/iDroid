@@ -7,6 +7,8 @@
 
 #include <dirent.h>
 #include <fcntl.h>
+#include <limits.h>
+#include <sys/socket.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 
@@ -17,6 +19,33 @@
 
 namespace idroid::bsd_fd {
 namespace d = idroid::darwin;
+
+// A descriptor can be duplicated, passed or replaced. Inspect its current socket.
+bool local_datagram(int fd) {
+  int value;
+  socklen_t size = sizeof value;
+  if (getsockopt(fd, SOL_SOCKET, SO_DOMAIN, &value, &size) < 0 || value != AF_UNIX) return false;
+  size = sizeof value;
+  return getsockopt(fd, SOL_SOCKET, SO_TYPE, &value, &size) == 0 && value == SOCK_DGRAM;
+}
+
+ssize_t datagram_result(ssize_t result) {
+  if (result < 0 && errno == EAGAIN) errno = ENOBUFS;
+  return result;
+}
+
+ssize_t write(int fd, const void* buffer, size_t bytes) {
+  if (!local_datagram(fd)) return ::write(fd, buffer, bytes);
+  return datagram_result(send(fd, buffer, bytes, MSG_NOSIGNAL | MSG_DONTWAIT));
+}
+
+ssize_t writev(int fd, const iovec* vectors, int count) {
+  if (count <= 0 || count > IOV_MAX || !local_datagram(fd)) return ::writev(fd, vectors, count);
+  msghdr message{};
+  message.msg_iov = const_cast<iovec*>(vectors);
+  message.msg_iovlen = count;
+  return datagram_result(sendmsg(fd, &message, MSG_NOSIGNAL | MSG_DONTWAIT));
+}
 
 int64_t getdirentries64(int fd, uint8_t* out, size_t cap, int64_t* base, int* err) {
   // Where the block starts: XNU's getdirentries_common returns loff, the offset before

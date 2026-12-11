@@ -10,8 +10,12 @@
 #include <dirent.h>
 #include <fcntl.h>
 #include <sys/stat.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <sys/time.h>
 #include <unistd.h>
 
+#include <cerrno>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
@@ -78,7 +82,55 @@ static int64_t getdents(int fd, uint8_t* buf, size_t cap, int64_t* base, int* er
   return bsd_fd::getdirentries64(fd, buf, cap, base, err);
 }
 
+// launchd starts a boot task with stderr connected to a datagram socket whose
+// reader has not started yet. Ordinary writes and vector writes must not wait.
+static void datagram_writes() {
+  int sender = socket(AF_UNIX, SOCK_DGRAM, 0), receiver = socket(AF_UNIX, SOCK_DGRAM, 0);
+  sockaddr_un address{};
+  address.sun_family = AF_UNIX;
+  snprintf(address.sun_path + 1, sizeof address.sun_path - 1, "idroid-fdtest-%d", getpid());
+  if (sender < 0 || receiver < 0 || bind(receiver, reinterpret_cast<sockaddr*>(&address), sizeof address) ||
+      connect(sender, reinterpret_cast<sockaddr*>(&address), sizeof address)) {
+    perror("local datagram sockets");
+    exit(2);
+  }
+  timeval timeout{0, 200000};
+  if (setsockopt(sender, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof timeout) != 0) {
+    perror("SO_SNDTIMEO");
+    exit(2);
+  }
+  char data[] = "abcd", received[16];
+  iovec vectors[] = {{data, 2}, {data + 2, 2}};
+  check(bsd_fd::write(sender, data, 4) == 4 && recv(receiver, received, sizeof received, MSG_DONTWAIT) == 4
+        && !memcmp(received, data, 4), "ordinary write delivers one datagram");
+  check(bsd_fd::writev(sender, vectors, 2) == 4 && recv(receiver, received, sizeof received, MSG_DONTWAIT) == 4
+        && !memcmp(received, data, 4), "writev delivers all vectors as one datagram");
+  while (send(sender, data, 4, MSG_DONTWAIT) == 4) {}
+  check(errno == EAGAIN, "local datagram receiver is full");
+  check(bsd_fd::write(sender, data, 4) == -1 && errno == ENOBUFS, "full receiver gives write ENOBUFS");
+  check(bsd_fd::writev(sender, vectors, 2) == -1 && errno == ENOBUFS, "full receiver gives writev ENOBUFS");
+  check(!(fcntl(sender, F_GETFL) & O_NONBLOCK), "sending does not change the blocking descriptor");
+  close(sender);
+  close(receiver);
+
+  int pipefd[2];
+  if (pipe2(pipefd, O_NONBLOCK) < 0) {
+    perror("pipe");
+    exit(2);
+  }
+  check(bsd_fd::write(pipefd[1], data, 4) == 4 && bsd_fd::writev(pipefd[1], vectors, 2) == 4
+        && read(pipefd[0], received, sizeof received) == 8 && !memcmp(received, "abcdabcd", 8),
+        "ordinary pipe writes retain their data");
+  char page[4096] = {};
+  while (::write(pipefd[1], page, sizeof page) > 0) {}
+  check(bsd_fd::write(pipefd[1], data, 4) == -1 && errno == EAGAIN, "full nonblocking pipe keeps write EAGAIN");
+  check(bsd_fd::writev(pipefd[1], vectors, 2) == -1 && errno == EAGAIN, "full nonblocking pipe keeps writev EAGAIN");
+  close(pipefd[0]);
+  close(pipefd[1]);
+}
+
 int main() {
+  datagram_writes();
   const char* tmp = getenv("TMPDIR");
   if (!tmp || !*tmp) tmp = access("/data/local/tmp", W_OK) == 0 ? "/data/local/tmp" : "/tmp";
   char root[512];

@@ -162,7 +162,7 @@ const Entry kEntries[] = {
     {"vm.malloc_ranges", {0}, [] { return str("0x400000000:0x500000000 0x780000000:0xfc0000000"); }},
     {"machdep.wake_abstime", {0}, [] { return i64(0); }},
     {"machdep.wake_conttime", {0}, [] { return i64(0); }},
-    {"security.mac.amfi.developer_mode_status", {0}, [] { return i32(1); }},
+    {"security.mac.amfi.developer_mode_status", {0}, [] { return i32(0); }},
     {"security.mac.sandbox.sentinel", {0}, [] { return str(".sb-00000000"); }},
 };
 constexpr int kCount = sizeof kEntries / sizeof kEntries[0];

@@ -1,0 +1,137 @@
+signature() {
+    if [ -L "$1" ]; then echo unreadable
+    elif [ ! -e "$1" ]; then echo absent
+    elif [ ! -f "$1" ] || [ ! -r "$1" ]; then echo unreadable
+    else
+        stamp=$(stat -c '%i:%s:%y' "$1" 2>/dev/null) || {
+            if [ -e "$1" ]; then echo unreadable; else echo absent; fi
+            return
+        }
+        printf '%s\n' "$stamp" | sed 's/[[:space:]]/_/g'
+    fi
+}
+
+stop() { printf 'RESULT %s\n' "$1"; exit 1; }
+checked_nonce() {
+    case "$1" in ''|*[!0-9a-f]*) return 1 ;; esac
+    [ "${#1}" = 32 ]
+}
+discard() {
+    if [ -f "$request" ] && [ ! -L "$request" ] && [ "$(cat "$request")" = "$1" ]; then rm -f "$request"; fi
+}
+clock_s() {
+    read -r now rest < /proc/uptime || return 1
+    secs=${now%%.*}
+    case "$secs" in ''|*[!0-9]*) return 1 ;; esac
+    echo "$secs"
+}
+if [ "$1" = prepare ]; then
+    running=$(state) || stop PRIVATE_STATE_UNAVAILABLE
+    [ "$running" = idle ] || stop ALREADY_RUNNING
+    prepared || stop SETUP_REQUIRED
+    for path in "$request" "$processing"; do
+        if [ -e "$path" ] || [ -L "$path" ]; then stop REQUEST_PENDING; fi
+    done
+    ready0=$(signature "$ready")
+    serial0=$(signature "$log")
+    [ "$ready0" != unreadable ] && [ "$serial0" != unreadable ] || stop LOG_UNAVAILABLE
+    # Publish a complete request in the same app-private directory. Never replace a pending request.
+    [ -d no_backup ] || mkdir -m 700 no_backup 2>/dev/null || [ -d no_backup ] || stop PRIVATE_STATE_UNAVAILABLE
+    checked_nonce "$2" || stop PRIVATE_STATE_UNAVAILABLE
+    umask 077
+    tmp=$(mktemp no_backup/softvm-test-usb.XXXXXX) || stop PRIVATE_STATE_UNAVAILABLE
+    if ! printf '%s\n' "$2" > "$tmp" || ! mv -n "$tmp" "$request"; then rm -f "$tmp"; stop PRIVATE_STATE_UNAVAILABLE; fi
+    if [ -e "$tmp" ]; then rm -f "$tmp"; stop REQUEST_PENDING; fi
+    printf 'prepared %s %s\n' "$ready0" "$serial0"
+    exit 0
+fi
+checked_nonce "$2" || stop PRIVATE_STATE_UNAVAILABLE
+if [ "$1" = discard ]; then discard "$2"; exit $?; fi
+[ "$1" = monitor ] || stop PRIVATE_STATE_UNAVAILABLE
+nonce=$2
+ready0=$3
+serial0=$4
+first=$(clock_s) || stop PRIVATE_STATE_UNAVAILABLE
+accepted=no
+pid=
+fresh_serial=no
+gone=0
+old_ready_gone=no
+old_serial_gone=no
+cr=$(printf '\r')
+while :; do
+    reply=
+    if [ -f "$result" ] && [ ! -L "$result" ]; then
+        read -r token reply spare < "$result" || reply=
+        [ "$token" = "$nonce" ] && [ -z "$spare" ] || reply=
+    fi
+    case "$reply" in
+        enabled|already-enabled)
+            if [ "$accepted" = no ]; then echo CHECK software-cpu-request-accepted; accepted=yes; fi ;;
+        busy) stop ALREADY_RUNNING ;;
+        custom-boot|no-firmware) echo "DETAIL selection-$reply"; stop SETUP_REQUIRED ;;
+        ineligible|interrupted|invalid|stale|consumed) echo "DETAIL selection-$reply"; stop REQUEST_REJECTED ;;
+        failed|'') ;;
+        *) stop REQUEST_REJECTED ;;
+    esac
+    running=$(state) || stop PRIVATE_STATE_UNAVAILABLE
+    case "$running" in
+        vm-*)
+            newpid=${running#vm-}
+            if [ -z "$pid" ]; then pid=$newpid; echo CHECK app-owned-qemu-running
+            elif [ "$pid" != "$newpid" ]; then echo DETAIL previous-qemu-terminated; stop VM_EXITED; fi
+            gone=0 ;;
+        unknown-vm) if [ "$accepted" = yes ]; then stop PRIVATE_STATE_UNAVAILABLE; fi ;;
+        *) if [ "$accepted" = yes ] || [ -n "$pid" ]; then gone=$((gone + 1)); fi ;;
+    esac
+    rs=$(signature "$ready")
+    lsig=$(signature "$log")
+    [ "$rs" != unreadable ] && [ "$lsig" != unreadable ] || stop LOG_UNAVAILABLE
+    [ "$rs" != absent ] || old_ready_gone=yes
+    [ "$lsig" != absent ] || old_serial_gone=yes
+    if [ "$lsig" != absent ] && { [ "$lsig" != "$serial0" ] || [ "$old_serial_gone" = yes ]; }; then
+        if [ "$fresh_serial" = no ] &&
+           head -c 1048576 "$log" | grep -Eq "^panel920-vm: Linux guest started; preparing firmware${cr}?$" &&
+           head -c 1048576 "$log" | grep -Eq "^panel920-vm: starting iOS /sbin/launchd with software graphics${cr}?$"; then
+            fresh_serial=yes
+            echo CHECK guest-serial-started-iOS-launchd
+        fi
+        # Print only known, bounded diagnostic classes or numeric exit statuses.
+        diagnostic=$(tail -c 65536 "$log" | sed -n \
+            -e 's/^panel920-vm: iOS startup exited with status \([0-9][0-9]*\)[[:space:]]*$/guest-exit-\1/p' \
+            -e 's/^panel920-vm: iOS startup ended on signal \([0-9][0-9]*\)[[:space:]]*$/guest-signal-\1/p' \
+            -e 's/^.*Kernel panic - not syncing.*$/linux-kernel-panic/p' \
+            -e 's@^panel920-vm: /panel/root: .*@guest-firmware-mount-failed@p' \
+            -e 's@^panel920-vm: /panel/disks: .*@guest-disks-mount-failed@p' \
+            -e 's@^panel920-vm: read installed /sbin/launchd: .*@guest-firmware-read-failed@p' \
+            -e 's/^panel920-vm: exec ikernel: .*/guest-ikernel-exec-failed/p' \
+            -e 's/^CANNOT LINK EXECUTABLE.*/android-loader-error/p' \
+            -e 's/^libpanelqemu\.so: .*/qemu-diagnostic/p' \
+            -e 's/^qemu-system-[^: ]*: .*/qemu-diagnostic/p' | tail -1)
+        if [ -n "$diagnostic" ]; then
+            case "$diagnostic" in
+                qemu-diagnostic) if [ "$gone" -gt 0 ] || [ "$reply" = failed ] || [ "$running" = idle ]; then echo DETAIL qemu-diagnostic; stop VM_EXITED; fi ;;
+                *) echo "DETAIL $diagnostic"; stop VM_EXITED ;;
+            esac
+        fi
+    fi
+    if [ "$reply" = failed ]; then echo DETAIL selection-failed; stop REQUEST_REJECTED; fi
+    if [ "$gone" -ge 2 ]; then
+        if [ -n "$pid" ] || [ "$fresh_serial" = yes ]; then echo DETAIL qemu-process-ended; stop VM_EXITED; fi
+        stop NOT_STARTED
+    fi
+    if [ "$accepted" = yes ] && [ "$fresh_serial" = yes ] && [ -n "$pid" ] && [ "$running" = "vm-$pid" ] &&
+       [ "$rs" != absent ] && { [ "$rs" != "$ready0" ] || [ "$old_ready_gone" = yes ]; } &&
+       [ "$(stat -c %s "$ready" 2>/dev/null)" = 2 ] && [ "$(cat "$ready" 2>/dev/null)" = 1 ]; then
+        # Recheck at the end to exclude an observed exit while reading the two files.
+        final=$(state) || stop PRIVATE_STATE_UNAVAILABLE
+        if [ "$final" = "vm-$pid" ]; then echo CHECK fresh-guest-home-ready; echo RESULT BOOT_CONFIRMED; exit 0; fi
+    fi
+    now=$(clock_s) || stop PRIVATE_STATE_UNAVAILABLE
+    elapsed=$((now - first))
+    if [ "$accepted" = no ] && [ "$elapsed" -ge 240 ]; then stop REQUEST_PENDING; fi
+    if [ "$elapsed" -ge 660 ]; then
+        if [ -n "$pid" ] || [ "$fresh_serial" = yes ]; then stop BOOT_TIMEOUT; else stop NOT_STARTED; fi
+    fi
+    sleep 4 || stop PRIVATE_STATE_UNAVAILABLE
+done

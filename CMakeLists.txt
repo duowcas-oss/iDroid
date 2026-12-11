@@ -47,3 +47,10 @@ add_executable(ikernel
 )
 target_include_directories(ikernel PRIVATE kernel)
 target_link_options(ikernel PRIVATE -static)
+
+# Optional regression executable linked against the same BSD dispatch and VM.
+# --wrap=main selects the test entry point at link time.
+get_target_property(ikernel_sources ikernel SOURCES)
+add_executable(macpolicytest EXCLUDE_FROM_ALL tests/host/macpolicytest.cpp ${ikernel_sources})
+target_include_directories(macpolicytest PRIVATE kernel)
+target_link_options(macpolicytest PRIVATE -static -Wl,--wrap=main)

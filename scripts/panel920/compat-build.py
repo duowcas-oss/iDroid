@@ -3,6 +3,7 @@
 """Assemble the independent Android variant from the v0.5 release and patched source."""
 import argparse
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -116,12 +117,47 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def software_vm_files(repo, payload):
+    kit = repo / 'scripts/panel920/softvm'
+    lock = json.loads((kit / 'host-packages.lock.json').read_text())
+    members = [m for package in lock['packages'] for m in package['members']]
+    native = payload / 'native'
+    if {p.name for p in native.iterdir()} != {m['apk_name'] for m in members}:
+        raise ValueError('QEMU host directory does not match the pinned Android library set')
+    entries = {}
+    for member in members:
+        path = native / member['apk_name']
+        if path.is_symlink() or digest(path.read_bytes()) != member['apk_sha256']:
+            raise ValueError(f'QEMU host file differs from the pinned assembly: {path.name}')
+        entries[NATIVE + path.name] = path
+    guest_manifest = (payload / 'SHA256SUMS').read_text(encoding='ascii')
+    sums = []
+    for name in ('linux', 'initrd.gz'):
+        path = payload / name
+        data = path.read_bytes()
+        if path.is_symlink() or (name == 'linux' and data[56:60] != b'ARM\x64') or (
+                name == 'initrd.gz' and data[:2] != b'\x1f\x8b'):
+            raise ValueError(f'Invalid software CPU guest asset: {name}')
+        sums.append(f'{digest(data)}  {name}\n')
+        entries['assets/softvm/' + name] = path
+    if guest_manifest != ''.join(sums):
+        raise ValueError('Guest assets differ from the builder manifest')
+    entries['assets/softvm/SHA256SUMS'] = payload / 'SHA256SUMS'
+    for name in ('HOST-NOTICES.md', 'GUEST-SOURCES.md', 'host-packages.lock.json', 'host-sources.lock.json'):
+        entries['assets/softvm/notices/' + name] = kit / name
+    entries['assets/softvm/notices/HOST-LICENSES.txt.gz'] = kit / 'licenses/HOST-LICENSES.txt.gz'
+    return entries
+
+
 def build(args):
     if digest(args.official_apk.read_bytes()) != OFFICIAL_HASH:
         raise ValueError('Input does not match the published v0.5 APK digest')
     bt, jar = args.build_tools, args.android_jar
     ndkbin = next((args.ndk / 'toolchains/llvm/prebuilt').iterdir()) / 'bin'
     cc = ndkbin / 'aarch64-linux-android29-clang'
+    vm = software_vm_files(args.repo, args.software_vm) if args.software_vm else {}
+    version_code = '6' if vm else VERSION_CODE
+    version_name = '0.5-panel920.6-softvm' if vm else VERSION_NAME
     with tempfile.TemporaryDirectory(prefix='panel920-') as tmp:
         stage = Path(tmp)
         app = stage / 'app'
@@ -139,7 +175,7 @@ def build(args):
         apk, res = stage / 'base.apk', stage / 'resources.zip'
         run(bt / 'aapt2', 'compile', '--dir', app / 'res', '-o', res)
         run(bt / 'aapt2', 'link', '--debug-mode', '-o', apk, '-I', jar, '--manifest', app / 'AndroidManifest.xml',
-            '--java', gen, '--version-code', VERSION_CODE, '--version-name', VERSION_NAME, res)
+            '--java', gen, '--version-code', version_code, '--version-name', version_name, res)
         run('javac', '--release', '8', '-Xlint:-options', '-cp', jar, '-d', classes,
             *sorted((app / 'src').rglob('*.java')), *gen.rglob('*.java'))
         run(bt / 'd8', '--lib', jar, '--min-api', '26', '--output', dex, *sorted(classes.rglob('*.class')))
@@ -170,8 +206,15 @@ def build(args):
                 target.writestr(item, data)
             target.write(dex / 'classes.dex', 'classes.dex')
             target.write(cfobjects, CF_OBJECTS_ASSET)
-            target.writestr('assets/COMPAT-BUILD.txt', NOTICE)
+            info = NOTICE
+            if vm:
+                info += ('Revision 6 includes the optional Mate X6 software CPU backend.\n'
+                         'The 24B156 reference stopped during container policy initialization.\n'
+                         'See softvm/notices in this APK for its component sources.\n')
+            target.writestr('assets/COMPAT-BUILD.txt', info)
             target.write(args.repo / 'TRADEMARKS.md', 'assets/TRADEMARKS.md')
+            for name, path in vm.items():
+                target.write(path, name)
         aligned = stage / 'aligned.apk'
         run(bt / 'zipalign', '-P', '16', '-f', '4', apk, aligned)
         run(bt / 'apksigner', 'sign', '--ks', args.keystore, '--ks-pass', 'env:PANEL920_STOREPASS',
@@ -179,7 +222,7 @@ def build(args):
         run(bt / 'apksigner', 'verify', '--verbose', '--print-certs', args.out)
         run(bt / 'zipalign', '-c', '-P', '16', '4', args.out)
         badge = run(bt / 'aapt2', 'dump', 'badging', args.out, capture_output=True, text=True).stdout
-        identity = f"package: name='{PACKAGE}' versionCode='{VERSION_CODE}' versionName='{VERSION_NAME}'"
+        identity = f"package: name='{PACKAGE}' versionCode='{version_code}' versionName='{version_name}'"
         for required in [identity, "application-label:'Panel 920'", "native-code: 'arm64-v8a'"]:
             if required not in badge:
                 raise ValueError(f'Invalid APK metadata: {required!r}')
@@ -200,7 +243,16 @@ def build(args):
                         raise ValueError(f'Unexpected packaged content: {name}')
             if final.read(CF_OBJECTS_ASSET) != cfobjects.read_bytes():
                 raise ValueError('Packaged CoreFoundation workload differs from the built program')
+            for name, path in vm.items():
+                if final.read(name) != path.read_bytes():
+                    raise ValueError(f'Software CPU payload mismatch: {name}')
             code = final.read('classes.dex')
+            if vm:
+                for marker in (b'Ldev/matepanel/compat/SoftVm;', b'Ldev/matepanel/compat/SoftVmRequest;',
+                               b'softvm-test.request', b'libpanelqemu.so',
+                               b'restrict=on,hostfwd=tcp:127.0.0.1:', b'-10.0.2.15:24681'):
+                    if marker not in code:
+                        raise ValueError(f'Expected software CPU code missing from DEX: {marker!r}')
             for marker in (b'Ldev/matepanel/compat/MainActivity;', b'@dev.matepanel.compat.gpu',
                            b'phone-apps', b'gpu-host: trying phone apps-only profile on the system driver',
                            b'OBJC_DISABLE_PREOPTIMIZED_CACHES=YES',
@@ -226,6 +278,8 @@ def main():
     for name in ('repo', 'official-apk', 'kernel', 'gpu-library', 'compiler', 'android-jar', 'build-tools', 'ndk', 'keystore', 'out'):
         parser.add_argument('--' + name, required=True, type=lambda x: Path(x).resolve())
     parser.add_argument('--key-alias', default='panel920')
+    parser.add_argument('--software-vm', type=lambda p: Path(p).resolve(),
+                        help='include a locally built experimental guest and QEMU host payload')
     build(parser.parse_args())
 
 

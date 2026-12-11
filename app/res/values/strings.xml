@@ -180,4 +180,13 @@
     <string name="update_available">Version %1$s is available</string>
     <string name="update_failed">Could not check: %1$s</string>
 
+    <string name="soft_cpu">CPU software emulation (experimental)</string>
+    <string name="soft_cpu_on">On · Software CPU</string>
+    <string name="soft_cpu_off">Off · Native CPU</string>
+    <string name="soft_cpu_enable">This build stopped during iOS 24B156 container policy initialization in reference tests. Restart iOS for a development test?</string>
+    <string name="soft_cpu_disable">Restart iOS with the native CPU?</string>
+    <string name="soft_cpu_change_failed">Could not finish switching the running system. Check the logs and try again.</string>
+    <string name="soft_cpu_starting">Starting the software CPU</string>
+    <string name="soft_cpu_wait">The first startup can take several minutes.</string>
+    <string name="soft_cpu_ended">The software CPU stopped before the Home Screen appeared.</string>
 </resources>

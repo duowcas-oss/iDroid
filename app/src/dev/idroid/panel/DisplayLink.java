@@ -30,6 +30,9 @@ final class DisplayLink {
     /** The surface the layer lies on, or null when there is none. */
     static synchronized void surface(PanelView view, Surface surface) {
         if (!LOADED || (surface == null && owner != view)) return;
+        // A VM produces TCP frames and cannot send Android hardware buffers. Detach any
+        // previous native layer when its new view appears, before the first incoming bitmap.
+        if (view.tcpPictures) surface = null;
         owner = surface == null ? null : view;
         setSurface(surface);
     }
@@ -45,8 +48,8 @@ final class DisplayLink {
     }
 
     /** How many frames the layer has been given, all told (0 where there is no layer). */
-    static long frames() {
-        return LOADED ? frameCount() : 0;
+    static long frames(PanelView view) {
+        return LOADED && !view.tcpPictures ? frameCount() : 0;
     }
 
     /**
@@ -54,8 +57,8 @@ final class DisplayLink {
      * high half of the long, height in the low, 0 where none has come. Under hardware rendering
      * no frame reaches the panel's bitmap, so this is where its layout learns the panel's shape.
      */
-    static long frameSize() {
-        return LOADED ? frameSizeNative() : 0;
+    static long frameSize(PanelView view) {
+        return LOADED && !view.tcpPictures ? frameSizeNative() : 0;
     }
 
     /**

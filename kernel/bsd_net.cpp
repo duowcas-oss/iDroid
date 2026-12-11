@@ -20,6 +20,7 @@
 #include <string_view>
 #include <vector>
 
+#include "bsd_fd.h"
 #include "darwin.h"
 #include "gen/trap_names.inc"
 #include "kevent.h"
@@ -60,23 +61,10 @@ bool is_inert_ctl(int fd) {
          (g_inert_ctl[fd >> 6].load(std::memory_order_relaxed) & (1ull << (fd & 63))) != 0;
 }
 
-// Local datagram sockets. Darwin puts a datagram straight into its receiver's buffer: where
-// that is full, the send fails at once with ENOBUFS, blocking socket or not (the datagram is
-// dropped); Linux's blocks. launchd logs into the syslog socket it holds for logd before
-// logd runs: on Linux it would wait there for ever. Asked of the socket itself, as a
-// descriptor can be duplicated, passed or replaced in ways a table here would miss.
-bool local_dgram(int fd) {
-  int v = 0;
-  socklen_t n = sizeof v;
-  if (getsockopt(fd, SOL_SOCKET, SO_DOMAIN, &v, &n) != 0 || v != AF_UNIX) return false;
-  n = sizeof v;
-  return getsockopt(fd, SOL_SOCKET, SO_TYPE, &v, &n) == 0 && v == SOCK_DGRAM;
-}
-
-// A send's result: a full local datagram receiver is ENOBUFS (local_dgram()).
-Sys sent(bool dgram, long r) {
-  if (r < 0 && errno == EAGAIN && dgram) return Sys::fail(d::err(ENOBUFS));
-  return host(r);
+// On Darwin a full local datagram receiver immediately reports ENOBUFS. During
+// boot launchd holds the receiving log socket until logd starts.
+Sys sent(bool dgram, ssize_t result) {
+  return host(dgram ? bsd_fd::datagram_result(result) : result);
 }
 
 bool fill_random(uint8_t* dst, size_t n) {
@@ -326,7 +314,7 @@ Sys socket_message(int fd, uint64_t addr, int flags, bool receive) {
       msg.msg_control = control.empty() ? nullptr : control.data();
       msg.msg_controllen = control.size();
     }
-    bool dgram = local_dgram(fd);
+    bool dgram = bsd_fd::local_datagram(fd);
     int sflags = flags | MSG_NOSIGNAL | (is_inert_ctl(fd) || dgram ? MSG_DONTWAIT : 0);
     return sent(dgram, sendmsg(fd, &msg, sflags));
   }
@@ -935,7 +923,7 @@ bool net_call(int n, const uint64_t* a, Sys* out) {
     case B_sendto: case B_sendto_nocancel: {
       Address addr;
       int e = a[4] ? addr.read(a[4], a[5]) : 0;
-      bool dgram = !e && local_dgram(fd);
+      bool dgram = !e && bsd_fd::local_datagram(fd);
       int sflags = MSG_NOSIGNAL | message_flags(a[3]) | (is_inert_ctl(fd) || dgram ? MSG_DONTWAIT : 0);
       *out = e ? Sys::fail(e) : sent(dgram, sendto(fd, gp<void>(a[1]), a[2], sflags,
                                                    a[4] ? addr.ptr() : nullptr, a[4] ? addr.len : 0));

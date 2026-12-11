@@ -59,6 +59,10 @@ public final class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         if (Setup.needed(this)) {  // a device not set up yet: the guide first
+            if (SoftVmRequest.pending(this)) {
+                final android.content.Context app = getApplicationContext();
+                new Thread(() -> Kernel.setupRequest(app), "software CPU request").start();
+            }
             startActivity(new android.content.Intent(this, SetupActivity.class));
             finish();
             return;
@@ -91,6 +95,7 @@ public final class MainActivity extends Activity {
     protected void onNewIntent(android.content.Intent intent) {
         super.onNewIntent(intent);
         Installer.handle(this, intent);
+        if (SoftVmRequest.pending(this)) recreate();
     }
 
     /** A completed back with no left-edge gesture takes iOS Home, or leaves an empty panel. */
@@ -313,14 +318,19 @@ public final class MainActivity extends Activity {
             Kernel.State state = Kernel.boot(app);
             int port = Kernel.panelPort;
             if (state != Kernel.State.FAILED && port > 0) {
-                startLink.start(port);
+                if (Kernel.softwareBoot()) panel.beginSoftwareBoot(Kernel.generation());
+                startLink.start(port, panel.tcpPictures);
                 startSound.start(port + 1);
             }
-            if (homeReady != null) homeReady.start();  // after the boot: a new one has removed what the last said
-            if (state == Kernel.State.FAILED)
+            if (homeReady != null && Kernel.startError() == null) homeReady.start();  // after the boot: a new one has removed what the last said
+            if (state == Kernel.State.FAILED) {
+                String detail = Kernel.startError();
                 panel.setStatus(Device.current(app).words(app.getString(R.string.status_failed)).toString(),
-                        app.getString(R.string.status_failed_detail));
-            else if (first) {
+                        detail != null ? detail : app.getString(R.string.status_failed_detail));
+            } else if (state == Kernel.State.RUNNING && Kernel.softwareBoot() && !HomeReady.isSince(app, 0)) {
+                panel.clearFailure();
+                panel.setStatus(app.getString(R.string.soft_cpu_starting), app.getString(R.string.soft_cpu_wait));
+            } else if (first) {
                 panel.clearFailure();  // a first boot on its way is not the failure the last one left
                 panel.setStatus(app.getString(R.string.status_first_boot), app.getString(R.string.status_first_boot_detail));
             }
@@ -366,10 +376,15 @@ public final class MainActivity extends Activity {
         // that is not a reason to leave this boot unwatched.
         if (bootWatch != null && bootWatch.isAlive() && bootWatched == boot) return;
         bootWatched = boot;
+        final boolean software = Kernel.softwareBoot();
         bootWatch = new Thread(() -> {
-            for (int i = 0; i < 150; i++) {
+            for (int i = 0; software || i < 150; i++) {
                 android.os.SystemClock.sleep(2000);
-                if (!Kernel.ended()) continue;
+                if (boot != Kernel.generation() || Thread.currentThread().isInterrupted()) return;
+                if (!Kernel.ended()) {
+                    if (software && HomeReady.isSince(app, 0)) return;
+                    continue;
+                }
                 String why = Kernel.why(app);
                 Kernel.report(boot, () -> {  // unless a later boot took over
                     LogShare.keepFailedBoot(app);
@@ -432,6 +447,12 @@ public final class MainActivity extends Activity {
         if (step > maxVolume) step = maxVolume;
         if (audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) != step)
             audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, step, 0);
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (Kernel.softwareBoot() && bootWatch != null) bootWatch.interrupt();
+        super.onDestroy();
     }
 
     @Override

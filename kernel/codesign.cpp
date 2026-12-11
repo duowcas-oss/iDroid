@@ -131,23 +131,6 @@ const Sig* sig_of(const char* guest_path) {
   return &s;
 }
 
-int copy_token(const void* start, uint32_t length, uint64_t usize, uint64_t uaddr) {
-  uint8_t fake[8] = {};
-  if (usize < 8) return d::ERANGE_;
-  if (!start) {
-    memcpy(reinterpret_cast<void*>(uaddr), fake, 8);
-    return 0;
-  }
-  if (usize < length) {
-    uint32_t l = __builtin_bswap32(length);
-    memcpy(fake + 4, &l, 4);
-    memcpy(reinterpret_cast<void*>(uaddr), fake, 8);
-    return d::ERANGE_;
-  }
-  memcpy(reinterpret_cast<void*>(uaddr), start, length);
-  return 0;
-}
-
 }  // namespace
 
 // The value of an entitlement in a program's signature, read from the XML form
@@ -192,51 +175,15 @@ Sys csops(Ctx&, const uint64_t* a) {
   uint64_t uaddr = a[2], usize = a[3];
   char gpath[256];
   if (!proc::path_of(pid ? pid : proc::self_pid(), gpath, sizeof gpath)) return Sys::fail(d::ESRCH_);
-  switch (ops) {
-    case 0: {  // STATUS: as a hardened, validated platform binary: CS_VALID, HARD, KILL,
-               // RESTRICT, ENFORCEMENT, REQUIRE_LV, ENTITLEMENTS_VALIDATED, DYLD_PLATFORM,
-               // PLATFORM_BINARY, SIGNED (daemons trust entitlements only when validated)
-      uint32_t flags = 0x1 | 0x100 | 0x200 | 0x800 | 0x1000 | 0x2000 | 0x4000 | 0x2000000 | 0x4000000 | 0x20000000;
-      if (usize >= 4) memcpy(reinterpret_cast<void*>(uaddr), &flags, 4);
-      return Sys::ok();
-    }
-    case 5: {  // CDHASH
-      if (usize < 20) return Sys::fail(d::EINVAL_);
-      memset(reinterpret_cast<void*>(uaddr), 0, 20);
-      return Sys::ok();
-    }
-    case 7: case 16: {  // ENTITLEMENTS_BLOB, DER_ENTITLEMENTS_BLOB
-      std::lock_guard<std::mutex> lock(g_sig_mu);
-      const Sig* s = sig_of(gpath);
-      int e = ops == 7 ? copy_token(s->ents, s->ents_len, usize, uaddr) : copy_token(s->der, s->der_len, usize, uaddr);
-      return e ? Sys::fail(e) : Sys::ok();
-    }
-    case 11: case 14: {  // IDENTITY, TEAMID
-      std::lock_guard<std::mutex> lock(g_sig_mu);
-      const Sig* s = sig_of(gpath);
-      const char* id = ops == 11 ? s->ident : s->team;
-      if (!id[0]) return Sys::fail(d::ENOENT_);
-      if (usize < 8) return Sys::fail(d::ERANGE_);
-      uint32_t idlen = static_cast<uint32_t>(strlen(id)) + 1, len = idlen + 8;
-      uint8_t fake[8] = {};
-      uint32_t l = __builtin_bswap32(len);
-      memcpy(fake + 4, &l, 4);
-      memcpy(reinterpret_cast<void*>(uaddr), fake, 8);
-      if (usize < len) return Sys::fail(d::ERANGE_);
-      memcpy(reinterpret_cast<uint8_t*>(uaddr) + 8, id, idlen);
-      return Sys::ok();
-    }
-    case 17: {  // VALIDATION_CATEGORY: platform
-      uint32_t cat = 1;
-      if (usize >= 4) memcpy(reinterpret_cast<void*>(uaddr), &cat, 4);
-      return Sys::ok();
-    }
-    case 1: case 2: case 3: case 8: case 9: case 12: case 13: case 15:
-      return Sys::ok();  // mark/clear operations
-    default:
-      ILOG(kMissing, "csops op %u", ops);
-      return Sys::fail(d::EINVAL_);
+  if (ops == 0) {
+    // No trusted signing status has been established for this guest process.
+    const uint32_t flags = 0;
+    if (usize < sizeof flags) return Sys::fail(d::EINVAL_);
+    return copy_out(uaddr, &flags, sizeof flags) ? Sys::ok() : Sys::fail(d::EFAULT_);
   }
+  // An identifier in a Mach-O is metadata. It does not attest a signing identity,
+  // validated entitlements, a cdhash or a platform validation category.
+  return Sys::fail(d::ENOTSUP_);
 }
 
 }  // namespace idroid::trap

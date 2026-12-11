@@ -1,0 +1,28 @@
+[ "$code:$name" = '6:0.5-panel920.6-softvm' ] || finish APP_MISMATCH
+digest=$(installed_hash) || finish PRIVATE_STATE_UNAVAILABLE
+[ "$digest" = @APK_SHA256@ ] || finish APK_MISMATCH
+echo CHECK installed-Panel920-0.5.6-software-CPU-verified
+nonce=$(od -An -N16 -tx1 /dev/urandom 2>/dev/null | sed 's/[[:space:]]//g')
+case "$nonce" in ''|*[!0-9a-f]*) finish PRIVATE_STATE_UNAVAILABLE ;; esac
+[ "${#nonce}" = 32 ] || finish PRIVATE_STATE_UNAVAILABLE
+# Clean only the exact still-unconsumed request on activity failure, timeout or cancellation.
+cleanup() { as_app discard "$nonce" >/dev/null 2>&1; }
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+baseline=$(as_app prepare "$nonce")
+rc=$?
+if [ "$rc" != 0 ]; then
+    case "$baseline" in
+        'RESULT ALREADY_RUNNING'|'RESULT SETUP_REQUIRED'|'RESULT REQUEST_PENDING'|'RESULT LOG_UNAVAILABLE'|'RESULT PRIVATE_STATE_UNAVAILABLE')
+            echo "$baseline"; exit 1 ;;
+        *) finish PRIVATE_STATE_UNAVAILABLE ;;
+    esac
+fi
+set -f
+set -- $baseline
+[ "$#" = 3 ] && [ "$1" = prepared ] || finish PRIVATE_STATE_UNAVAILABLE
+output=$(am start --user "$user" --activity-single-top -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n dev.matepanel.compat/.MainActivity 2>&1) || finish ACTIVITY_FAILED
+case "$output" in *Exception*|*Error:*|*'Error type'*) finish ACTIVITY_FAILED ;; esac
+echo CHECK requested-normal-Panel920-launch
+as_app monitor "$nonce" "$2" "$3"
+exit $?

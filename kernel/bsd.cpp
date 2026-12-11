@@ -1003,7 +1003,7 @@ Sys bsd(Ctx& c, int n, const uint64_t* a) {
         t[m] = 0;
         logf("  write fd %d: %s", static_cast<int>(a[0]), t);
       }
-      long r = write(static_cast<int>(a[0]), gp<void>(a[1]), a[2]);
+      long r = bsd_fd::write(static_cast<int>(a[0]), gp<void>(a[1]), a[2]);
       if (r < 0 && errno == EBADF && (a[0] == 1 || a[0] == 2)) {
         // stdout/stderr closed by the guest's setup: keep the text in the kernel log.
         logf("[pid %d fd %d] %.*s", proc::self_pid(), static_cast<int>(a[0]),
@@ -1021,9 +1021,9 @@ Sys bsd(Ctx& c, int n, const uint64_t* a) {
     case B_pwritev: case B_pwritev_nocancel:
       return host(pwritev(static_cast<int>(a[0]), gp<iovec>(a[1]), static_cast<int>(a[2]), static_cast<off_t>(a[3])));
     // Guarded variants (fd, guard*, ...): the guard only makes misuse of the fd fatal.
-    case B_guarded_write_np: return host(write(static_cast<int>(a[0]), gp<void>(a[2]), a[3]));
+    case B_guarded_write_np: return host(bsd_fd::write(static_cast<int>(a[0]), gp<void>(a[2]), a[3]));
     case B_guarded_pwrite_np: return host(pwrite(static_cast<int>(a[0]), gp<void>(a[2]), a[3], static_cast<off_t>(a[4])));
-    case B_guarded_writev_np: return host(writev(static_cast<int>(a[0]), gp<iovec>(a[2]), static_cast<int>(a[3])));
+    case B_guarded_writev_np: return host(bsd_fd::writev(static_cast<int>(a[0]), gp<iovec>(a[2]), static_cast<int>(a[3])));
     case B_readv: case B_readv_nocancel: {
       auto* iov = gp<iovec>(a[1]);
       int cnt = static_cast<int>(a[2]);
@@ -1048,7 +1048,7 @@ Sys bsd(Ctx& c, int n, const uint64_t* a) {
           logf("  writev fd %d: %s", static_cast<int>(a[0]), t);
         }
       }
-      return host(writev(static_cast<int>(a[0]), gp<iovec>(a[1]), static_cast<int>(a[2])));
+      return host(bsd_fd::writev(static_cast<int>(a[0]), gp<iovec>(a[1]), static_cast<int>(a[2])));
     }
     case B_guarded_close_np:
     case B_close: case B_close_nocancel: {
@@ -1471,84 +1471,27 @@ Sys bsd(Ctx& c, int n, const uint64_t* a) {
       return Sys::ok();
     case B_csops: case B_csops_audittoken: return csops(c, a);
     case B___mac_syscall: {
-      const char* policy = gstr(a[0]);
-      uint32_t call = static_cast<uint32_t>(a[1]);
-      if (policy && strcmp(policy, "AMFI") == 0 && call == 90) {
-        // amfi_check_dyld_policy_self: allow everything (paths, interposing, printing).
-        struct { uint64_t in; uint64_t out_ptr; } args;
-        memcpy(&args, gp<uint8_t>(a[2]), 16);
-        uint64_t out = 0x3FF;
-        if (args.out_ptr) memcpy(gp<uint8_t>(args.out_ptr), &out, 8);
-        return Sys::ok();
+      char policy[32];
+      size_t pos = 0;
+      for (; pos < sizeof policy; ++pos) {
+        if (!copy_in(&policy[pos], a[0] + pos, 1)) return Sys::fail(d::EFAULT_);
+        if (!policy[pos]) break;
       }
-      if (policy && strcmp(policy, "AMFI") == 0 && call == 102) {
-        // amfi_launch_constraint_matches_process(audit token, lwcr, size, result): every
-        // process satisfies every constraint. The result (0x404 bytes) starts with the code,
-        // 0 for a match.
-        uint64_t result;
-        memcpy(&result, gp<uint8_t>(a[2]) + 0x30, 8);
-        if (!vm::range_in_guest(result, 4)) return Sys::fail(d::EFAULT_);
-        memset(gp<uint8_t>(result), 0, 4);
-        return Sys::ok();
-      }
-      if (policy && strcmp(policy, "Sandbox") == 0 && call == 4) {
-        // sandbox_container_path_for_pid / _for_audit_token: {pid, pidversion, buffer, size,
-        // is_audit_token}. Real XNU returns ENOTSUP when the process has no container, and
-        // writes the container path + returns 0 when it does.
-        uint64_t args[4];
-        if (!vm::range_in_guest(a[2], sizeof args)) return Sys::fail(d::EFAULT_);
-        memcpy(args, gp<uint8_t>(a[2]), sizeof args);
-        if (args[3] && !vm::range_in_guest(args[2], args[3])) return Sys::fail(d::EFAULT_);
-        char cpath[512];
-        if (!proc::container_of_pid(static_cast<int32_t>(args[0]), cpath, sizeof cpath))
-          return Sys::fail(d::ENOTSUP_);
-        size_t need = strlen(cpath) + 1;
-        if (args[3] < need) return Sys::fail(d::ENOMEM_);
-        memcpy(gp<char>(args[2]), cpath, need);
-        return Sys::ok();
-      }
-      if (policy && strcmp(policy, "Sandbox") == 0 && call == 0x42) {
-        // sandbox_set_container_path_for_audit_token: {pid, pidversion, path_ptr}.
-        uint64_t args[3];
-        if (!vm::range_in_guest(a[2], sizeof args)) return Sys::fail(d::EFAULT_);
-        memcpy(args, gp<uint8_t>(a[2]), sizeof args);
-        if (args[2] && vm::range_in_guest(args[2], 1))
-          proc::set_container(static_cast<int32_t>(args[0]), gstr(args[2]));
-        return Sys::ok();
-      }
-      if (policy && strcmp(policy, "Sandbox") == 0 && (call == 0 || call == 1 || call == 0x1e)) {
-        // sandbox_apply_bytecode, sandbox_init_with_parameters, sandbox_init_from_pid: the
-        // process enters a sandbox. The profile is not evaluated (nothing is denied).
-        proc::set_sandboxed();
-        return Sys::ok();
-      }
-      if (policy && strcmp(policy, "Sandbox") == 0 && call == 2) {
-        // sandbox_check: {result*, pid, operation, type, ...}. The answer goes to result
-        // (the caller presets 0): nonzero for "denied", or, with no operation, for "is
-        // sandboxed".
-        uint64_t args[3];
-        if (!vm::range_in_guest(a[2], sizeof args)) return Sys::fail(d::EFAULT_);
-        memcpy(args, gp<uint8_t>(a[2]), sizeof args);
-        if (!vm::range_in_guest(args[0], 8)) return Sys::fail(d::EFAULT_);
-        uint64_t result = !args[2] && proc::sandboxed(static_cast<int32_t>(args[1]));
-        memcpy(gp<uint8_t>(args[0]), &result, 8);
-        return Sys::ok();
-      }
-      if (policy && strcmp(policy, "Sandbox") == 0 && call == 0x105) {
-        // rootless_set_storage_class: {int64_t fd, const char* storage_class}. Writes the
-        // com.apple.rootless extended attribute checked by rootless_check_datavault_flag.
+      if (pos == sizeof policy) return Sys::fail(d::EINVAL_);
+      const uint32_t call = static_cast<uint32_t>(a[1]);
+      if (strcmp(policy, "AMFI") == 0 && call == 90) {
+        // The optional dyld policy bits request exceptions. This runtime grants none.
         uint64_t args[2];
-        if (!vm::range_in_guest(a[2], sizeof args)) return Sys::fail(d::EFAULT_);
-        memcpy(args, gp<uint8_t>(a[2]), sizeof args);
-        int fd = static_cast<int>(args[0]);
-        if (!args[1]) return Sys::fail(d::EINVAL_);
-        const char* sc = gstr(args[1]);
-        int r = fsetxattr(fd, "user.com.apple.rootless", sc, strlen(sc), 0);
-        if (r < 0 && errno != ENOTSUP && errno != EOPNOTSUPP) return Sys::fail(d::err(errno));
+        const uint64_t exceptions = 0;
+        if (!copy_in(args, a[2], sizeof args) || !copy_out(args[1], &exceptions, sizeof exceptions))
+          return Sys::fail(d::EFAULT_);
         return Sys::ok();
       }
-      if (policy && strcmp(policy, "Sandbox") == 0) return Sys::ok();
-      ILOG(kMissing, "__mac_syscall %s %u", policy ? policy : "?", call);
+      if (strcmp(policy, "AMFI") == 0 || strcmp(policy, "Sandbox") == 0) {
+        // No guest policy evaluator is installed. A caller must never receive an approval.
+        ILOG(kMissing, "guest policy evaluator unavailable: %s call %u", policy, call);
+        return Sys::fail(d::EPERM_);
+      }
       return Sys::fail(d::ENOSYS_);
     }
     case B_sysctl: return sysctl(c, a);

@@ -1,0 +1,9 @@
+case "$code:$name" in
+    1:0.5-panel920.1|2:0.5-panel920.2|3:0.5-panel920.3|4:0.5-panel920.4|5:0.5-panel920.5|6:0.5-panel920.6-softvm) ;;
+    *) finish APP_MISMATCH ;;
+esac
+check=$(as_app preflight) || finish PRIVATE_STATE_UNAVAILABLE
+case "$check" in running) finish ALREADY_RUNNING ;; setup) finish SETUP_REQUIRED ;; prepared) ;; *) finish PRIVATE_STATE_UNAVAILABLE ;; esac
+if [ "$code" != 6 ]; then echo INSTALL_REQUIRED; exit 0; fi
+digest=$(installed_hash) || finish PRIVATE_STATE_UNAVAILABLE
+if [ "$digest" = @APK_SHA256@ ]; then echo ALREADY_INSTALLED; else echo INSTALL_REQUIRED; fi

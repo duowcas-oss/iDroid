@@ -284,18 +284,20 @@ void exec_image(const char* path_in, const char* const* argv_in, const char* con
     on_exit(127 << 8);
     _exit(127);
   }
-  // The Sandbox policy puts a program into a sandbox as it is entered when its signature
-  // names a profile, or when it is an app (those run in containers). "temporary-sandbox"
-  // is the profile of daemons that have none of their own yet: it restricts nothing, and
-  // such a process does not count as sandboxed (LaunchServices lets it map its database).
+  // Read declared sandbox requirements to restrict launch. This backend has no
+  // guest sandbox profile evaluator, so it cannot run a process requiring one.
   static const char* const kProfileKeys[] = {"com.apple.private.sandbox.profile:embedded",
                                              "com.apple.private.sandbox.profile", "seatbelt-profiles"};
   bool profile = strstr(path_buf, "/var/containers/Bundle/Application/") != nullptr;
   char value[128];
   for (const char* key : kProfileKeys)
-    if (trap::entitlement(path_buf, key, value, sizeof value) && strcmp(value, "temporary-sandbox")) profile = true;
+    if (trap::entitlement(path_buf, key, value, sizeof value)) profile = true;
   if (trap::entitlement(path_buf, "com.apple.private.security.container-required", value, sizeof value)) profile = true;
-  if (profile) set_sandboxed();
+  if (profile) {
+    logf("ikernel: guest sandbox profile required for %s; profile enforcement unavailable", path_buf);
+    on_exit(126 << 8);
+    _exit(126);
+  }
   probes_enable(only_matches(path_buf));
   ThreadHost* th = current_thread();
   if (!th) th = thread_prepare();

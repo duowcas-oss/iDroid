@@ -3,7 +3,7 @@
 // Regression tests for kernel fixes made during first-boot optimization:
 //  - PROC_PIDPATHINFO returns 0 (matching XNU) while writing the path, and is thread-safe;
 //  - chflags/fchflags persist via stat/fstat/getattrlist(ATTR_CMN_FLAGS), and
-//    __mac_syscall("Sandbox", 0x105) writes com.apple.rootless for DataVault;
+//    unsupported DataVault operations fail without setting com.apple.rootless;
 //  - mach_voucher_attr_command BANK_PERSONA_ADOPT_ANY (4) succeeds;
 //  - setiopolicy_np / getiopolicy_np round-trip for process and thread scopes;
 //  - setrlimit(RLIMIT_NOFILE, 512) does not break fileport_makeport;
@@ -92,13 +92,14 @@ int main(void) {
 
       struct { int64_t fd; const char* sc; } sc_arg = {fd, "TestVaultClass"};
       int rm = __mac_syscall("Sandbox", 0x105, &sc_arg);
+      int policy_errno = errno;
       char xbuf[64] = {};
       ssize_t xn = fgetxattr(fd, "com.apple.rootless", xbuf, sizeof xbuf - 1, 0, 0);
 
       ok = (rc1 == 0 && rs1 == 0 && rs2 == 0 && rg == 0 &&
             st1.st_flags == want && st2.st_flags == want && ab.flags == want &&
             rc2 == 0 && rs3 == 0 && st3.st_flags == UF_HIDDEN &&
-            rm == 0 && xn == (ssize_t)strlen("TestVaultClass") && strcmp(xbuf, "TestVaultClass") == 0);
+            rm == -1 && policy_errno == EPERM && xn == -1 && errno == ENOATTR);
       printf("flags+datavault: st=%#x fst=%#x gal=%#x fst2=%#x mac=%d xattr='%s' (%zd) -> %s\n",
              st1.st_flags, st2.st_flags, ab.flags, st3.st_flags, rm, xbuf, xn, ok ? "ok" : "FAIL");
       close(fd);
