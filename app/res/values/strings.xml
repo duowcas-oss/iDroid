@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="cf_system_trial">The desktop services still stopped in CoreFoundation during the single-CPU system boot. The next startup will use normal scheduling.</string>
     <string name="cf_ui_trial">The single-CPU object test passed. The iOS Home Screen and display services still stopped in CoreFoundation.</string>
     <string name="cf_ui_default">The object test passed with normal scheduling. The iOS Home Screen and display services still stopped in CoreFoundation.</string>
     <string name="cf_ui_inconclusive">The iOS Home Screen and display services stopped in CoreFoundation. The test could not establish whether changing CPU scheduling would help.</string>

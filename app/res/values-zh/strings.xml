@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="cf_system_trial">本次整套 iOS 使用单个 CPU 启动，桌面服务仍在 CoreFoundation 中退出。下次启动会恢复默认调度。</string>
     <string name="cf_ui_trial">单核对象测试通过，但 iOS 桌面和显示服务仍在 CoreFoundation 中退出。</string>
     <string name="cf_ui_default">默认调度下的对象测试通过，但 iOS 桌面和显示服务仍在 CoreFoundation 中退出。</string>
     <string name="cf_ui_inconclusive">iOS 桌面和显示服务在 CoreFoundation 中退出。本次测试还不能判断更换 CPU 调度方式是否有效。</string>

@@ -62,15 +62,19 @@ final class Kernel {
         String ikernel = c.getApplicationInfo().nativeLibraryDir + "/libikernel.so";
         boolean phone = Device.current(c) == Device.PHONE;
         java.util.List<String> program = lines(new File(home, "ikernel.run"));
+        boolean ordinary = phone && Device.PHONE.build.equals("24B156") && program.isEmpty() && extra.isEmpty();
+        MateX6Boot trial = MateX6Boot.plan(c, home, ordinary);
         int cpu = -1;
-        if (phone && Device.PHONE.build.equals("24B156") && program.isEmpty() && extra.isEmpty()) {
+        if (ordinary && trial == null) {
             cpu = qualifiedCpu(c, home, ikernel);
             if (cpu == -2) return State.FAILED;
         }
         HomeReady.forget(c);  // the new system says again when its Home Screen is up
+        if (trial != null && HomeReady.isSince(c, 0)) trial = null;  // do not validate against a stale marker
         java.util.List<String> cmd = new java.util.ArrayList<>();
         cmd.add(ikernel);
-        if (cpu >= 0) java.util.Collections.addAll(cmd, "--single-cpu", Integer.toString(cpu));
+        if (trial != null) java.util.Collections.addAll(cmd, "--single-cpu", trial.cpu);
+        else if (cpu >= 0) java.util.Collections.addAll(cmd, "--single-cpu", Integer.toString(cpu));
         cmd.add("--root");
         cmd.add(new File(home, "root").getPath());
         cmd.add("--battery-socket");
@@ -108,11 +112,15 @@ final class Kernel {
         cmd.addAll(extra);
         if (program.isEmpty()) cmd.add("/sbin/launchd"); else cmd.addAll(program);
         try {
-            process = new ProcessBuilder(cmd)
-                    .directory(home)
-                    .redirectErrorStream(true)
-                    .redirectOutput(new File(home, "ikernel.log"))
-                    .start();
+            File log = new File(home, "ikernel.log");
+            ProcessBuilder builder = new ProcessBuilder(cmd).directory(home).redirectErrorStream(true);
+            if (trial != null) {
+                trial.startLog(log);
+                builder.redirectOutput(ProcessBuilder.Redirect.appendTo(log));
+            } else {
+                builder.redirectOutput(log);
+            }
+            process = builder.start();
             panelPort = port;
             savePort(c, port);
             Log.i(TAG, "booted: " + ikernel);
@@ -175,6 +183,7 @@ final class Kernel {
                 if (line.equals("ikernel: pid 1 (/sbin/launchd) exits, status 0x6")) {
                     File results = new File(home(c), "cf-workload.log");
                     if (results.isFile() && uiServicesFailed(logTail(log, 1024 * 1024))) {
+                        if (!HomeReady.isSince(c, 0) && MateX6Boot.isTrialLog(log)) return c.getString(R.string.cf_system_trial);
                         java.util.List<String> outcomes = lines(results);
                         if (outcomes.contains("result=single-cpu-qualified")) return c.getString(R.string.cf_ui_trial);
                         if (outcomes.contains("result=default-pass")) return c.getString(R.string.cf_ui_default);
@@ -253,14 +262,7 @@ final class Kernel {
                     "Result: comparison unavailable (AccessDeniedException).", "result=inconclusive"))) return -1;
         } else {
             if (!log.isFile() || HomeReady.isSince(c, 0)) return -1;
-            try {
-                String tail = logTail(log, 1024 * 1024);
-                if (!tail.contains("ikernel: pid 1 (/sbin/launchd) exits, status 0x6")
-                        || !uiServicesFailed(tail)) return -1;
-            } catch (IOException e) {
-                Log.w(TAG, "cannot check previous UI service failures", e);
-                return -1;
-            }
+            if (!failedDesktopBoot(log)) return -1;
         }
         // Record the attempt before starting the fixture so an interrupted comparison is
         // not an automatic test loop every time the app is opened.
@@ -273,6 +275,17 @@ final class Kernel {
     private static boolean uiServicesFailed(String tail) {
         return uiCacheFailure(tail, "/System/Library/CoreServices/SpringBoard.app/SpringBoard")
                 && uiCacheFailure(tail, "/usr/libexec/backboardd");
+    }
+
+    static boolean failedDesktopBoot(File log) {
+        if (!log.isFile()) return false;
+        try {
+            String tail = logTail(log, 1024 * 1024);
+            return tail.contains("ikernel: pid 1 (/sbin/launchd) exits, status 0x6") && uiServicesFailed(tail);
+        } catch (IOException e) {
+            Log.w(TAG, "cannot check previous UI service failures", e);
+            return false;
+        }
     }
 
     private static boolean uiCacheFailure(String tail, String image) {

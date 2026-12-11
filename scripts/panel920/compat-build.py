@@ -12,8 +12,8 @@ import tempfile
 import zipfile
 
 PACKAGE = 'dev.matepanel.compat'
-VERSION_CODE = '4'
-VERSION_NAME = '0.5-panel920.4'
+VERSION_CODE = '5'
+VERSION_NAME = '0.5-panel920.5'
 OFFICIAL_HASH = '6e5079828526072a94c3fdef3dc7671f366d9bcd2f9b557ef8b2d9fefd0860c8'
 NATIVE = 'lib/arm64-v8a/'
 CF_OBJECTS_ASSET = 'assets/diagnostics/cfobjects'
@@ -30,6 +30,8 @@ CPU set and a single allowed CPU to qualify a startup scheduling change.
 Revision 4 runs that workload from the guest's writable temporary directory
 and retries the comparison when revision 3 reported an access error.
 Diagnostic exports can include the previous failed boot's kernel log.
+Revision 5 can try a full iOS boot on one allowed CPU after the identified
+Mate X6 startup failure, and checks the guest's Home Screen result.
 The stock firmware download and installation code is retained from upstream.
 The developer of this fork signed this test package independently of upstream.
 Full license and component notices are in LICENSE and NOTICES.txt.
@@ -206,6 +208,7 @@ def build(args):
                            b'storageFixHost', b'Result: comparison unavailable (AccessDeniedException).',
                            b'/private/var/tmp/', b'panel920-cfobjects-', b'create-fixture', b'copy-fixture',
                            b'ikernel-previous-failed-boot.log', b'.failed-boot-',
+                           b'ICL-AL20', b'mate-x6-system-boot', b'panel920: Mate X6 whole-system CPU trial ',
                            b'ikernel: fatal guest breakpoint (/sbin/launchd pid 1): '):
                 if marker not in code:
                     raise ValueError(f'Expected compatibility code missing from DEX: {marker!r}')
