@@ -364,6 +364,7 @@ void reset_after_fork() {
   g_npending = 0;
   g_kevent_requested[0].store(false);
   g_kevent_requested[1].store(false);
+  g_manager_busy.store(false);  // The previous worker pool no longer owns this process's event manager.
   threads_retired_reset();
 }
 

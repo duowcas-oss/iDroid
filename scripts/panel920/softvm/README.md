@@ -2,6 +2,16 @@
 
 **Current boot result.** In the strict 24B156 reference run, the genuine `/sbin/launchd` called `sandbox_get_container_expected()` during initialization. The guest lacks a provider for that Apple policy query. Initialization failed and the guest exited with status 134 before producing a display frame. The experimental APK is currently unsuitable for a handset installation intended to reach the Home Screen.
 
+The Mate X6 handset log from revision 4 shows a different, later failure. SpringBoard and backboardd both reached CoreFoundation's object integrity check at offset `0xc9ac`. The fixes below address independent runtime defects. Their effect on that handset failure is unverified.
+
+| Runtime change | ARM64 regression result |
+| --- | --- |
+| Preserve a live shared-lock owner when Linux returns an interrupted, failed or incomplete thread-status read | Four previously failing cases passed. Eight processes completed 1,600,000 protected increments, and three waiters recovered after an actual owner death. |
+| Clear inherited event-manager ownership when resetting the child’s worker pool after fork | With the old code the child timed out. With the fix both the child and the original parent received their respective events. |
+| Report the backing filesystem’s support for atomic swap and exclusive rename | ext4 and tmpfs performed the operations. On the 9p share, unsupported operations left both names intact, and exclusive rename onto an existing file reported that the destination exists. |
+
+The same 24B156 reference firmware was booted again with all three changes. Both the original and updated kernels stopped at the container-policy query above. The Android software-CPU error view now retains the specific PID 1 abort message when one was recorded.
+
 This branch adds a second way to run the prepared iPhone 24B156 installation on a Huawei Mate X6 (ICL-AL20). In an APK built with the optional payload, the Android settings have a **CPU 软件模拟（实验）** switch. It defaults to off. Enabling it restarts the guest inside a two-vCPU QEMU TCG machine with 2048 MiB of RAM. The firmware stays in the app's existing root and disk directories. Switching the setting off returns to the native backend.
 
 The guest uses software rendering. The app connects to its framebuffer, input and audio ports through Android loopback. Android-specific camera and hardware display sockets do not cross the VM boundary. Guest internet access is disabled for this experiment. Startup time, interactive performance and successful Home Screen display on the Mate X6 still need physical testing.

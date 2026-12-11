@@ -18,7 +18,7 @@ esac
 mkdir -p build/host
 if [ -x "$CXX" ]; then
   "$CXX" --target=aarch64-linux-android33 -std=gnu++20 -O2 -static -fno-exceptions -fno-rtti \
-    tests/host/locktest.cpp kernel/shm.cpp -o build/host/locktest
+    tests/host/locktest.cpp kernel/shm.cpp -Wl,--wrap=read -o build/host/locktest
   "$CXX" --target=aarch64-linux-android33 -std=gnu++20 -O2 -static -fno-exceptions -fno-rtti \
     tests/host/pathtest.cpp kernel/path.cpp kernel/darwin.cpp -o build/host/pathtest
   "$CXX" --target=aarch64-linux-android33 -std=gnu++20 -O2 -static -fno-exceptions -fno-rtti \

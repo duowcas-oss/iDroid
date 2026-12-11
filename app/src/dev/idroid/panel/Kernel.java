@@ -360,7 +360,8 @@ final class Kernel {
                     if (outcome == null) outcome = line;
                 } else if (line.startsWith("ikernel: fatal:") && i + 1 < lines.length) {
                     return shorten(line + " " + lines[i + 1].trim());
-                } else if (line.startsWith("ikernel: fatal guest breakpoint (/sbin/launchd ")
+                } else if (line.startsWith("ikernel: abort_with_payload (pid 1 /sbin/launchd)")
+                        || line.startsWith("ikernel: fatal guest breakpoint (/sbin/launchd ")
                         || line.contains("Kernel panic") || line.startsWith("CANNOT LINK EXECUTABLE")
                         || line.startsWith("libpanelqemu.so:")
                         || line.startsWith("qemu-system-") || (line.startsWith("panel920-vm: ")

@@ -13,6 +13,7 @@
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/statfs.h>
+#include <sys/sysmacros.h>
 #include <sys/time.h>
 #include <sys/xattr.h>
 #include <sys/syscall.h>
@@ -22,6 +23,7 @@
 #include <atomic>
 #include <cerrno>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 #include "darwin.h"
@@ -75,6 +77,38 @@ const Mount& mount_of(const char* guest) {
     }
   }
   return *best;
+}
+
+// The 9P2000.L statfs response can contain the server's ext4/f2fs magic. The
+// Linux mount table identifies the guest filesystem actually doing the rename.
+enum class RenameSupport { unknown, supported, ninep };
+
+RenameSupport rename_support(dev_t device) {
+  FILE* mounts = fopen("/proc/self/mountinfo", "re");
+  if (!mounts) return RenameSupport::unknown;
+  char* line = nullptr;
+  size_t size = 0;
+  RenameSupport result = RenameSupport::unknown;
+  while (getline(&line, &size, mounts) >= 0) {
+    unsigned maj, min;
+    if (sscanf(line, "%*u %*u %u:%u", &maj, &min) != 2 ||
+        maj != major(device) || min != minor(device)) continue;
+    const char* type = strstr(line, " - ");
+    if (!type) continue;
+    type += 3;
+    if (!strncmp(type, "9p ", 3)) result = RenameSupport::ninep;
+    if (!strncmp(type, "ext4 ", 5) || !strncmp(type, "f2fs ", 5) || !strncmp(type, "tmpfs ", 6) ||
+        !strncmp(type, "xfs ", 4) || !strncmp(type, "btrfs ", 6)) result = RenameSupport::supported;
+    break;
+  }
+  free(line);
+  fclose(mounts);
+  return result;
+}
+
+bool ancestor_of(const char* parent, const char* child) {
+  size_t n = strlen(parent);
+  return !strncmp(parent, child, n) && child[n] == '/';
 }
 
 void fill_statfs(const Mount& m, const char* host_path, uint8_t* out) {
@@ -399,15 +433,18 @@ Sys do_getattrlist(const char* host_path, const char* guest_path, uint64_t alist
         case 0x8000: o.ref(mnt.from, static_cast<uint32_t>(strlen(mnt.from) + 1)); break;
         case 0x10000: o.put64(0); break;
         case 0x20000: {
-          // capabilities: format, interfaces (valid masks then values)
+          // Capabilities: four values followed by four valid masks.
           // As APFS on iOS: persistent ids, symlinks, hard links, sparse, zero runs, case
           // sensitive and preserving, fast statfs, 2TB, hidden files, path from id,
           // decmpfs, 64-bit ids; getattrlist, readdirattr, renames, locks, xattrs, clone.
           uint32_t caps[8] = {0x1 | 0x2 | 0x4 | 0x40 | 0x80 | 0x100 | 0x200 | 0x400 | 0x800 | 0x2000 | 0x4000 |
                                   0x10000 | 0x20000,
-                              0x2 | 0x8 | 0x80 | 0x100 | 0x200 | 0x400 | 0x800 | 0x4000 | 0x10000 | 0x40000 |
-                                  0x80000,
+                              0x2 | 0x8 | 0x80 | 0x100 | 0x200 | 0x400 | 0x800 | 0x4000 | 0x10000,
                               0, 0, 0xffffffffu, 0xffffffffu, 0, 0};
+          constexpr uint32_t atomic = 0x40000 | 0x80000;  // VOL_CAP_INT_RENAME_SWAP / RENAME_EXCL
+          const RenameSupport support = rename_support(st.st_dev);
+          if (support == RenameSupport::supported) caps[1] |= atomic;
+          if (support == RenameSupport::unknown) caps[5] &= ~atomic;
           o.put(caps, 32);
           break;
         }
@@ -778,14 +815,23 @@ bool fs_call(Ctx& c, int n, const uint64_t* a, Sys* out) {
       return true;
     }
     case B_rename: case B_renameat: case B_renameatx_np: {
+      const uint32_t flags = n == B_renameatx_np ? static_cast<uint32_t>(a[4]) : 0;
+      // Darwin rejects unknown bits and the mutually exclusive SWAP|EXCL combination.
+      if ((flags & ~0x37u) || (flags & 0x6u) == 0x6u) { *out = Sys::fail(d::EINVAL_); return true; }
+      // SECLUDE, NOFOLLOW_ANY and RESOLVE_BENEATH require additional semantics.
+      if (flags & ~0x6u) { *out = Sys::fail(d::ENOTSUP_); return true; }
       bool isat = n != B_rename;
       int64_t fd1 = isat ? static_cast<int64_t>(a[0]) : d::AT_FDCWD_, fd2 = isat ? static_cast<int64_t>(a[2]) : d::AT_FDCWD_;
       if ((e = at(fd1, a[isat ? 1 : 0], false, hp)) || (e = at(fd2, a[isat ? 3 : 1], false, hp2))) { *out = Sys::fail(e); return true; }
-      uint32_t fl = n == B_renameatx_np ? static_cast<uint32_t>(a[4]) : 0;
-      // RENAME_SWAP 0x2 / RENAME_EXCL 0x4 -> Linux RENAME_EXCHANGE / RENAME_NOREPLACE
-      unsigned lf = (fl & 0x2 ? 2u : 0u) | (fl & 0x4 ? 1u : 0u);
-      if (fl & ~0x6u) ILOG(kMissing, "renameatx_np flags %#x", fl);
-      *out = host(lf ? syscall(SYS_renameat2, AT_FDCWD, hp, AT_FDCWD, hp2, lf) : rename(hp, hp2));
+      if (!flags) { *out = host(rename(hp, hp2)); return true; }
+      const unsigned linux_flags = flags == 0x2 ? 2u : 1u;  // RENAME_EXCHANGE / RENAME_NOREPLACE
+      const long result = syscall(SYS_renameat2, AT_FDCWD, hp, AT_FDCWD, hp2, linux_flags);
+      *out = host(result);  // Preserve errors from the VFS, including EXCL against an existing target.
+      if (result < 0 && errno == EINVAL && !ancestor_of(hp, hp2) && !ancestor_of(hp2, hp)) {
+        struct stat source;
+        if (lstat(hp, &source) == 0 && rename_support(source.st_dev) == RenameSupport::ninep)
+          *out = Sys::fail(d::ENOTSUP_);  // v9fs rejects flags at its rename hook with EINVAL.
+      }
       return true;
     }
     case B_symlink: case B_symlinkat: {

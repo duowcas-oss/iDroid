@@ -4,9 +4,11 @@
 // processes, and recovery of a lock whose owner was killed while holding it.
 //   scripts/test-host.sh
 #include <signal.h>
+#include <sys/prctl.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <cerrno>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
@@ -38,12 +40,60 @@ struct Shared {
   shm::Lock lock;
   uint64_t counter;
   std::atomic<uint32_t> held;
+  std::atomic<unsigned> reads;
+  std::atomic<bool> entered;
 };
+
+enum class Probe { interrupted, error, empty, short_name };
+static Shared* observed;  // non-null only inside a test waiter probing the live owner
+static Probe probe;
+static size_t short_size;
+
+extern "C" ssize_t __real_read(int, void*, size_t);
+extern "C" ssize_t __wrap_read(int fd, void* buf, size_t size) {
+  if (observed && observed->reads.fetch_add(1) == 0) {
+    switch (probe) {
+      case Probe::interrupted: errno = EINTR; return -1;
+      case Probe::error: errno = EIO; return -1;
+      case Probe::empty: return 0;
+      case Probe::short_name: if (size > short_size) size = short_size; break;
+    }
+  }
+  return __real_read(fd, buf, size);
+}
 
 static double now() {
   struct timespec ts;
   clock_gettime(CLOCK_MONOTONIC, &ts);
   return ts.tv_sec + ts.tv_nsec / 1e9;
+}
+
+static bool retains_live_owner(Shared* s, Probe issue) {
+  s->reads = 0;
+  s->entered = false;
+  s->lock.lock();
+  pid_t waiter = fork();
+  if (waiter == 0) {
+    observed = s;
+    probe = issue;
+    {
+      shm::Hold lock(s->lock);
+      observed = nullptr;
+      s->entered = true;
+    }
+    _exit(0);
+  }
+  double until = now() + 5;
+  while (waiter > 0 && !s->entered && s->reads < 2 && now() < until) usleep(1000);
+  // On a transient/incomplete observation, a still-locked owner survives another
+  // read. A waiter that entered before release has wrongly taken the lock.
+  bool ok = waiter > 0 && s->reads >= 2 && !s->entered;
+  s->lock.unlock();
+  if (waiter > 0) {
+    int status;
+    ok = waitpid(waiter, &status, 0) == waiter && WIFEXITED(status) && WEXITSTATUS(status) == 0 && ok;
+  }
+  return ok;
 }
 
 int main() {
@@ -64,6 +114,20 @@ int main() {
   while (wait(nullptr) > 0) {}
   printf("exclusion: counter %llu of %d\n", (unsigned long long)s->counter, kProcs * kRounds);
   failures += s->counter != static_cast<uint64_t>(kProcs) * kRounds;
+
+  // The first fragment of the Linux task name can look like a zombie stat line.
+  char old_name[16] = {}, prefix[40];
+  if (prctl(PR_GET_NAME, old_name) || prctl(PR_SET_NAME, "live) Z owner")) return 1;
+  short_size = static_cast<size_t>(snprintf(prefix, sizeof prefix, "%d (live) Z ", getpid()));
+  const struct { Probe issue; const char* name; } probes[] = {
+      {Probe::interrupted, "EINTR"}, {Probe::error, "EIO"},
+      {Probe::empty, "empty read"}, {Probe::short_name, "short task name"}};
+  for (const auto& test : probes) {
+    bool ok = retains_live_owner(s, test.issue);
+    printf("live owner, %s: %s\n", test.name, ok ? "ok" : "FAILED");
+    failures += !ok;
+  }
+  if (prctl(PR_SET_NAME, old_name)) return 1;
 
   // 2. The owner is killed holding the lock; three lockers wait for it.
   pid_t owner = fork();

@@ -72,16 +72,32 @@ inline uint64_t tick_rate() {
 // Does thread `tid` (of any process) still run? /proc/<tid>/stat: "pid (comm) state ...";
 // a zombie (a main thread that ended, a process nobody has reaped yet) holds nothing.
 bool thread_alive(uint32_t tid) {
-  char path[40], buf[256];
+  char path[40], buf[2048];
   snprintf(path, sizeof path, "/proc/%u/stat", tid);
   int fd = open(path, O_RDONLY | O_CLOEXEC);
   if (fd < 0) return errno != ENOENT && errno != ESRCH;  // cannot tell: assume it runs
-  ssize_t n = read(fd, buf, sizeof buf - 1);
+  // A transient read failure is not proof of death. Accumulate the whole record:
+  // the thread name can itself contain ") Z " before the actual state field.
+  size_t used = 0;
+  bool alive = true;
+  while (used < sizeof buf - 1) {
+    ssize_t n = read(fd, buf + used, sizeof buf - 1 - used);
+    if (n > 0) {
+      used += static_cast<size_t>(n);
+      continue;
+    }
+    if (n < 0 && errno == EINTR) continue;
+    if (n < 0) {
+      alive = errno != ENOENT && errno != ESRCH;
+    } else if (used && buf[used - 1] == '\n') {
+      buf[used] = 0;
+      const char* end = strrchr(buf, ')');
+      alive = !(end && end[1] == ' ' && (end[2] == 'Z' || end[2] == 'X') && end[3] == ' ');
+    }
+    break;
+  }
   close(fd);
-  if (n <= 0) return false;
-  buf[n] = 0;
-  const char* paren = strrchr(buf, ')');
-  return !(paren && paren[1] == ' ' && (paren[2] == 'Z' || paren[2] == 'X'));
+  return alive;
 }
 
 }  // namespace
