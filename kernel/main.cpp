@@ -5,9 +5,12 @@
 //   ikernel --root DIR [--log trap,missing,load,vm,path] [-e KEY=VALUE]... /guest/path [args...]
 #include <cstdint>
 #include <dirent.h>
+#include <sched.h>
 #include <signal.h>
 #include <unistd.h>
 
+#include <cerrno>
+#include <charconv>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -43,7 +46,7 @@ void usage() {
   fprintf(stderr,
           "usage: ikernel --root DIR [--log trap,missing,load,vm,path] [-e KEY=VALUE]... "
           "[--panel-port N] [--refresh HZ] [--gpu SOCKET | --gpu-record FILE] [--gpu-not PROGRAM]... "
-          "[--scratch DIR] [--battery-socket PATH] "
+          "[--scratch DIR] [--battery-socket PATH] [--single-cpu N|first] "
           "/guest/program [args...]\n");
   exit(2);
 }
@@ -60,6 +63,44 @@ uint32_t parse_log(const char* s) {
     for (auto& n : kNames)
       if (strcmp(tok, n.n) == 0) m |= static_cast<uint32_t>(n.l);
   return m;
+}
+
+// Run before creating any threads or guest processes so they inherit this affinity.
+bool select_host_cpu(const char* request) {
+  cpu_set_t allowed{};
+  if (sched_getaffinity(0, sizeof allowed, &allowed) != 0) {
+    logf("ikernel: cannot read host CPU affinity: %s", strerror(errno));
+    return false;
+  }
+  unsigned cpu = 0;
+  if (strcmp(request, "first") == 0) {
+    while (cpu < CPU_SETSIZE && !CPU_ISSET(cpu, &allowed)) ++cpu;
+  } else {
+    const char* end = request + strlen(request);
+    auto parsed = std::from_chars(request, end, cpu);
+    if (parsed.ec != std::errc{} || parsed.ptr != end || cpu >= CPU_SETSIZE) {
+      logf("ikernel: invalid CPU for --single-cpu: %s", request);
+      return false;
+    }
+  }
+  if (cpu >= CPU_SETSIZE || !CPU_ISSET(cpu, &allowed)) {
+    logf("ikernel: requested host CPU is outside the allowed set: %s", request);
+    return false;
+  }
+  cpu_set_t selected{};
+  CPU_SET(cpu, &selected);
+  if (sched_setaffinity(0, sizeof selected, &selected) != 0) {
+    logf("ikernel: cannot set host CPU affinity to %u: %s", cpu, strerror(errno));
+    return false;
+  }
+  cpu_set_t effective{};
+  if (sched_getaffinity(0, sizeof effective, &effective) != 0 ||
+      !CPU_EQUAL(&selected, &effective)) {
+    logf("ikernel: could not verify host CPU affinity for CPU %u", cpu);
+    return false;
+  }
+  logf("ikernel: host CPU affinity set to %u", cpu);
+  return true;
 }
 
 // Until the guest's handlers are in place: a system call the host's own seccomp filter
@@ -84,6 +125,7 @@ int main(int argc, char** argv) {
   const char* gpu_record = nullptr;
   const char* gpu_host = nullptr;
   const char* scratch = nullptr;
+  const char* single_cpu = nullptr;
   const char* battery_socket = nullptr;
   int first_pid = -1;
   const char* envs[64];
@@ -134,6 +176,7 @@ int main(int argc, char** argv) {
     else if (!strcmp(argv[i], "--gpu") && i + 1 < argc) gpu_host = argv[++i];
     else if (!strcmp(argv[i], "--gpu-not") && i + 1 < argc) gpu::keep_from(argv[++i]);
     else if (!strcmp(argv[i], "--scratch") && i + 1 < argc) scratch = argv[++i];
+    else if (!strcmp(argv[i], "--single-cpu") && i + 1 < argc) single_cpu = argv[++i];
     else if (!strcmp(argv[i], "--only") && i + 1 < argc) snprintf(g_log_only, sizeof g_log_only, "%s", argv[++i]);
     else usage();
   }
@@ -143,6 +186,7 @@ int main(int argc, char** argv) {
   snprintf(g_exe_path, sizeof g_exe_path, "%s", program);
 
   log_init();
+  if (single_cpu && !select_host_cpu(single_cpu)) return 2;
   if (scratch) path::set_shm_parent(scratch);
   path::set_root(root);
   {

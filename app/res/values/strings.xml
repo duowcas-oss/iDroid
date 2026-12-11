@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="cf_ui_trial">The single-CPU object test passed. The iOS Home Screen and display services still stopped in CoreFoundation.</string>
+    <string name="cf_ui_default">The object test passed with normal scheduling. The iOS Home Screen and display services still stopped in CoreFoundation.</string>
+    <string name="cf_ui_inconclusive">The object test found no working scheduling change. The iOS Home Screen and display services stopped in CoreFoundation.</string>
     <string name="init_breakpoint">The iOS startup process stopped at %1$s.</string>
     <!-- The panel, while iOS is not on it yet. -->
     <string name="status_first_boot">Starting iOS for the first time</string>

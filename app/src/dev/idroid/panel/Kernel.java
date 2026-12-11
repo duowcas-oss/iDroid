@@ -48,6 +48,7 @@ final class Kernel {
     static synchronized State boot(Context c) {
         if (!hasFirmware(c)) return State.NO_FIRMWARE;
         if (process != null && process.isAlive()) return State.RUNNING;
+        if (CfWorkload.pendingProcess()) return State.FAILED;
         panelPort = savedPort(c);  // of a system an earlier app process booted
         if (panelAnswers()) return State.RUNNING;
         synchronized (bootLock) {
@@ -58,17 +59,24 @@ final class Kernel {
         java.util.List<String> extra = lines(new File(home, "ikernel.args"));
         Integer override = overridePort(extra);
         int port = override != null ? override : freePorts();
-        HomeReady.forget(c);  // the new system says again when its Home Screen is up
         String ikernel = c.getApplicationInfo().nativeLibraryDir + "/libikernel.so";
+        boolean phone = Device.current(c) == Device.PHONE;
+        java.util.List<String> program = lines(new File(home, "ikernel.run"));
+        int cpu = -1;
+        if (phone && Device.PHONE.build.equals("24B156") && program.isEmpty() && extra.isEmpty()) {
+            cpu = qualifiedCpu(c, home, ikernel);
+            if (cpu == -2) return State.FAILED;
+        }
+        HomeReady.forget(c);  // the new system says again when its Home Screen is up
         java.util.List<String> cmd = new java.util.ArrayList<>();
         cmd.add(ikernel);
+        if (cpu >= 0) java.util.Collections.addAll(cmd, "--single-cpu", Integer.toString(cpu));
         cmd.add("--root");
         cmd.add(new File(home, "root").getPath());
         cmd.add("--battery-socket");
         cmd.add(BatteryLink.socketPath(c).getPath());
         GuestFiles.install(c, new File(home, "root"));  // the speaker's driver, the app installer, an 8-bit framebuffer
         // Hardware rendering, where the GPU's host starts.
-        boolean phone = Device.current(c) == Device.PHONE;
         java.util.List<String> gpu = Gpu.start(c, home);
         cmd.addAll(gpu);
         if (phone && gpu.isEmpty()) {
@@ -87,7 +95,6 @@ final class Kernel {
             cmd.add("--panel-port");
             cmd.add(String.valueOf(port));
         }
-        java.util.List<String> program = lines(new File(home, "ikernel.run"));
         if (phone && (program.isEmpty() || program.get(0).equals("/sbin/launchd"))
                 && useDynamicMethodCache(c, home)) {
             // -e reaches the initial launchd. --guest-env reaches later spawn/exec calls.
@@ -165,6 +172,15 @@ final class Kernel {
                     continue;
                 // The system's own end is launchd's: a daemon that aborted and was started again
                 // before it says nothing of why this boot stopped.
+                if (line.equals("ikernel: pid 1 (/sbin/launchd) exits, status 0x6")) {
+                    File results = new File(home(c), "cf-workload.log");
+                    if (results.isFile() && uiServicesFailed(logTail(log, 1024 * 1024))) {
+                        java.util.List<String> outcomes = lines(results);
+                        if (outcomes.contains("result=single-cpu-qualified")) return c.getString(R.string.cf_ui_trial);
+                        if (outcomes.contains("result=default-pass")) return c.getString(R.string.cf_ui_default);
+                        return c.getString(R.string.cf_ui_inconclusive);
+                    }
+                }
                 if (line.equals("ikernel: pid 1 (/sbin/launchd) exits, status 0x5")
                         || line.equals("ikernel: pid 1 (/sbin/launchd) exits, status 0x85")) {
                     final String prefix = "ikernel: fatal guest breakpoint (/sbin/launchd pid 1): ";
@@ -191,13 +207,72 @@ final class Kernel {
     }
 
     private static String logTail(File log) throws IOException {
+        return logTail(log, 64 * 1024);
+    }
+
+    private static String logTail(File log, int limit) throws IOException {
         try (java.io.RandomAccessFile f = new java.io.RandomAccessFile(log, "r")) {
-            long end = f.length(), start = Math.max(0, end - 64 * 1024);
+            long end = f.length(), start = Math.max(0, end - limit);
             f.seek(start);
             byte[] bytes = new byte[(int) (end - start)];
             f.readFully(bytes);
             return new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
         }
+    }
+
+    // Compare only after both UI services failed at the identified CoreFoundation location.
+    // A successful workload comparison grants one trial boot. Only a guest that actually
+    // reached its Home Screen with that CPU can carry the setting into the next boot.
+    private static int qualifiedCpu(Context c, File home, String ikernel) {
+        android.content.SharedPreferences prefs = c.getSharedPreferences("cf-workload-v3", Context.MODE_PRIVATE);
+        String host = android.os.Build.FINGERPRINT;
+        File log = new File(home, "ikernel.log");
+        if (host.equals(prefs.getString("host", ""))) {
+            int cpu = prefs.getInt("cpu", -1);
+            if (cpu >= 0) {
+                if (HomeReady.isSince(c, 0)) {
+                    try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.FileReader(log))) {
+                        String marker = "ikernel: host CPU affinity set to " + cpu;
+                        for (int i = 0; i < 16; i++) {
+                            String line = reader.readLine();
+                            if (line == null) break;
+                            if (line.equals(marker)) return cpu;
+                        }
+                    } catch (IOException e) {
+                        Log.w(TAG, "cannot confirm CPU used by the previous boot", e);
+                    }
+                }
+                prefs.edit().remove("cpu").apply();
+            }
+            return -1;
+        }
+        if (!log.isFile() || HomeReady.isSince(c, 0)) return -1;
+        try {
+            String tail = logTail(log, 1024 * 1024);
+            if (!tail.contains("ikernel: pid 1 (/sbin/launchd) exits, status 0x6")
+                    || !uiServicesFailed(tail)) return -1;
+        } catch (IOException e) {
+            Log.w(TAG, "cannot check previous UI service failures", e);
+            return -1;
+        }
+        // Record the attempt before starting the fixture so an interrupted comparison is
+        // not an automatic test loop every time the app is opened.
+        prefs.edit().putString("host", host).remove("cpu").apply();
+        int cpu = CfWorkload.compare(c, home, ikernel);
+        if (cpu >= 0) prefs.edit().putInt("cpu", cpu).apply();
+        return cpu;
+    }
+
+    private static boolean uiServicesFailed(String tail) {
+        return uiCacheFailure(tail, "/System/Library/CoreServices/SpringBoard.app/SpringBoard")
+                && uiCacheFailure(tail, "/usr/libexec/backboardd");
+    }
+
+    private static boolean uiCacheFailure(String tail, String image) {
+        java.util.regex.Pattern crash = java.util.regex.Pattern.compile(
+                "(?m)^ikernel: fatal guest breakpoint \\(" + java.util.regex.Pattern.quote(image)
+                + " pid [0-9]+\\): CoreFoundation\\+0xc9ac, BRK #0xc470$");
+        return crash.matcher(tail).find();
     }
 
     private static boolean setsEnv(java.util.List<String> args, String flag, String name) {

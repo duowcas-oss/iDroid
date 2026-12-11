@@ -3,6 +3,7 @@
 """Assemble the independent Android variant from the v0.5 release and patched source."""
 import argparse
 import hashlib
+import os
 from pathlib import Path
 import re
 import shutil
@@ -11,10 +12,11 @@ import tempfile
 import zipfile
 
 PACKAGE = 'dev.matepanel.compat'
-VERSION_CODE = '2'
-VERSION_NAME = '0.5-panel920.2'
+VERSION_CODE = '3'
+VERSION_NAME = '0.5-panel920.3'
 OFFICIAL_HASH = '6e5079828526072a94c3fdef3dc7671f366d9bcd2f9b557ef8b2d9fefd0860c8'
 NATIVE = 'lib/arm64-v8a/'
+CF_OBJECTS_ASSET = 'assets/diagnostics/cfobjects'
 NOTICE = """Panel 920, an independent experimental Android build based on iDroid v0.5
 Upstream source: https://github.com/tiann/iDroid/tree/v0.5
 Upstream git commit: 45d4d3555579f8559c50af30fed0b27c101c5cef
@@ -23,6 +25,8 @@ CPU desktop selection, crash diagnostics, package identity, launcher and boot
 art, display channels and independent test signing.
 Panel 920 revision 2 retries the recorded libobjc failure with preoptimized
 method caches disabled, and reports the fatal guest breakpoint in its startup error.
+Revision 3 compares a public CoreFoundation workload on the device's normal
+CPU set and a single allowed CPU to qualify a startup scheduling change.
 The stock firmware download and installation code is retained from upstream.
 The developer of this fork signed this test package independently of upstream.
 Full license and component notices are in LICENSE and NOTICES.txt.
@@ -121,6 +125,9 @@ def build(args):
             (stage / item).parent.mkdir(exist_ok=True)
             shutil.copy2(args.repo / item, stage / item)
         customize(stage)
+        cfobjects = stage / 'cfobjects'
+        run(args.repo / 'scripts/panel920/build-cfobjects.sh', cfobjects,
+            env={**os.environ, 'ANDROID_NDK': str(args.ndk)})
         gen, classes, dex = [stage / name for name in ('gen', 'classes', 'dex')]
         for folder in (gen, classes, dex):
             folder.mkdir()
@@ -157,6 +164,7 @@ def build(args):
                     data = new_data
                 target.writestr(item, data)
             target.write(dex / 'classes.dex', 'classes.dex')
+            target.write(cfobjects, CF_OBJECTS_ASSET)
             target.writestr('assets/COMPAT-BUILD.txt', NOTICE)
             target.write(args.repo / 'TRADEMARKS.md', 'assets/TRADEMARKS.md')
         aligned = stage / 'aligned.apk'
@@ -184,15 +192,20 @@ def build(args):
                     content = expected.read_bytes() if expected is not None else seed.read(name)
                     if final.read(name) != content:
                         raise ValueError(f'Unexpected packaged content: {name}')
+            if final.read(CF_OBJECTS_ASSET) != cfobjects.read_bytes():
+                raise ValueError('Packaged CoreFoundation workload differs from the built program')
             code = final.read('classes.dex')
             for marker in (b'Ldev/matepanel/compat/MainActivity;', b'@dev.matepanel.compat.gpu',
                            b'phone-apps', b'gpu-host: trying phone apps-only profile on the system driver',
                            b'OBJC_DISABLE_PREOPTIMIZED_CACHES=YES',
+                           b'diagnostics/cfobjects', b'--single-cpu', b'result=single-cpu-qualified',
                            b'ikernel: fatal guest breakpoint (/sbin/launchd pid 1): '):
                 if marker not in code:
                     raise ValueError(f'Expected compatibility code missing from DEX: {marker!r}')
-            if b'ikernel: fatal guest breakpoint (' not in final.read(NATIVE + 'libikernel.so'):
-                raise ValueError('Missing native startup diagnostics')
+            kernel = final.read(NATIVE + 'libikernel.so')
+            for marker in (b'ikernel: fatal guest breakpoint (', b'ikernel: host CPU affinity set to '):
+                if marker not in kernel:
+                    raise ValueError(f'Expected kernel feature missing: {marker!r}')
         print(f'{digest(args.out.read_bytes())}  {args.out.name}')
 
 

@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="cf_ui_trial">单核对象测试通过，但 iOS 桌面和显示服务仍在 CoreFoundation 中退出。</string>
+    <string name="cf_ui_default">默认调度下的对象测试通过，但 iOS 桌面和显示服务仍在 CoreFoundation 中退出。</string>
+    <string name="cf_ui_inconclusive">对象测试未找到有效的调度调整，iOS 桌面和显示服务仍在 CoreFoundation 中退出。</string>
     <string name="init_breakpoint">iOS 启动进程在 %1$s 处停止。</string>
     <string name="status_first_boot">正在首次启动 iOS</string>
     <string name="status_first_boot_detail">大约需要一分钟，以后启动会更快。</string>
