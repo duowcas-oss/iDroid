@@ -1,0 +1,986 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Sat, 12 Dec 2026 01:59:20 +0900
+Subject: [PATCH] Allow apps-only GPU startup with 32-bit address words
+
+On a phone whose Vulkan driver lacks shaderInt64, carry device addresses
+as pairs of unsigned 32-bit words and bitcast each pair directly to its
+physical storage buffer pointer. Preserve the eight-byte host push ABI
+and bounds checks. Refuse modules that still require native 64-bit
+integers. Bump the translation and runtime semantics versions.
+
+Select this reduced floor with M2V_SMALL_FLOOR=phone-apps. Check all
+other Vulkan requirements and enable only reported features. This allows
+phone apps to use hardware acceleration while backboardd stays on the
+CPU. The normal and watch floors retain their existing requirements.
+
+Upstream-Status: Pending
+Signed-off-by: Codex <codex@openai.com>
+---
+ crates/metal2vulkan-runtime/src/floor.rs      |  62 +++--
+ .../metal2vulkan-runtime/src/tests/floor.rs   |  48 +++-
+ .../src/tests/one_path.rs                     |   5 +-
+ .../runtime-sources.sha256                    |   2 +-
+ crates/metal2vulkan/src/cache/mod.rs          |   4 +-
+ crates/metal2vulkan/src/device/derive.rs      |  17 +-
+ crates/metal2vulkan/src/device/mod.rs         |   2 +-
+ .../src/device/tests/description.rs           |   3 +-
+ .../metal2vulkan/src/device/tests/profile.rs  |  13 +-
+ crates/metal2vulkan/src/error/mod.rs          |   6 +-
+ crates/metal2vulkan/src/lower/emit.rs         |  15 +-
+ crates/metal2vulkan/src/lower/select.rs       |   3 +
+ .../metal2vulkan/src/spirv/builder/module.rs  |   4 +
+ .../metal2vulkan/src/spirv/builder/ops/mod.rs |   6 +
+ .../src/spirv/builder/ops/tests.rs            | 111 +++++++++
+ .../src/spirv/builder/ops/word_address.rs     | 220 ++++++++++++++++++
+ crates/metal2vulkan/src/spirv/verify/mod.rs   |   8 +-
+ .../src/tests/engine_identity_render.rs       |  96 +++++++-
+ 18 files changed, 563 insertions(+), 62 deletions(-)
+ create mode 100644 crates/metal2vulkan/src/spirv/builder/ops/word_address.rs
+
+diff --git a/crates/metal2vulkan-runtime/src/floor.rs b/crates/metal2vulkan-runtime/src/floor.rs
+index 07c04c5b7f4ff35115146cf667d2578f5cbe509e..10fcc0b897c48c29e456b9f52da761bb0deaafb2 100644
+--- a/crates/metal2vulkan-runtime/src/floor.rs
++++ b/crates/metal2vulkan-runtime/src/floor.rs
+@@ -831,27 +831,42 @@ pub(crate) const FILL_MODES: &[Feature] = &[feature!(core.fill_mode_non_solid =>
+ /// without it (`Feature::AlphaToOne`). No answer chooses a second form.
+ pub(crate) const ALPHA_TO_ONE: &[Feature] = &[feature!(core.alpha_to_one => AlphaToOne)];
+ 
+-/// The small floor: what a host asks for (`M2V_SMALL_FLOOR` set in its environment) whose
+-/// guest is a small system, a watch's, which draws with far less of Metal than a phone's. It
+-/// takes a device the floor refuses for two things alone, as ARM's Mali-G78 is:
+-/// `shaderOutputLayer` unreported ([`SMALL_WITHOUT`]: left off there, and a function that
+-/// writes `Layer` is then refused by the translator), and compute workgroups of
+-/// [`SMALL_WORKGROUP`] threads, not Metal's 1024 (the translator caps a kernel's threadgroup by
+-/// the device's limit, and a dispatch of more is refused). A phone's system needs more of such
+-/// a device than these (it blends into `R32Float`, which the G78 does not), so the floor
+-/// itself stays where it is: [`REQUIRED`] and the limits are what they were.
+-pub(crate) fn small() -> bool {
+-    static SMALL: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+-    *SMALL.get_or_init(|| std::env::var_os("M2V_SMALL_FLOOR").is_some())
++/// Select the usual runtime floor, a watch, or phone apps with CPU window composition.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub(crate) enum Floor {
++    Full,
++    Watch,
++    PhoneApps,
+ }
+ 
+-/// A compute workgroup's threads, in all and along each of the first two axes, under the
+-/// small floor ([`small`]).
+-pub(crate) const SMALL_WORKGROUP: u32 = 512;
++impl Floor {
++    fn requested() -> Self {
++        static MODE: std::sync::OnceLock<Floor> = std::sync::OnceLock::new();
++        *MODE.get_or_init(|| match std::env::var_os("M2V_SMALL_FLOOR") {
++            None => Floor::Full,
++            Some(value) if value == "phone-apps" => Floor::PhoneApps,
++            Some(_) => Floor::Watch,
++        })
++    }
+ 
+-/// The one feature of [`REQUIRED`] that the small floor ([`small`]) does without, by its
+-/// Vulkan name: enabled where the device reports it, as ever.
+-pub(crate) const SMALL_WITHOUT: &str = "shaderOutputLayer";
++    fn optional(self, feature: &str) -> bool {
++        match self {
++            Floor::Full => false,
++            Floor::Watch => feature == "shaderOutputLayer",
++            Floor::PhoneApps => matches!(
++                feature,
++                "shaderOutputLayer"
++                    | "shaderOutputViewportIndex"
++                    | "logicOp"
++                    | "dualSrcBlend"
++                    | "shaderInt64"
++            ),
++        }
++    }
++}
++
++/// Minimum supported threadgroup size on either reduced floor, in total and along X and Y.
++pub(crate) const SMALL_WORKGROUP: u32 = 512;
+ 
+ /// The feature device creation enables where the device reports it, for a vertex or
+ /// post-tessellation vertex function's `[[clip_distance]]` and the render encoder's depth-range
+@@ -1567,11 +1582,11 @@ unsafe fn query(
+ 
+ /// Decides from what [`query`] read.
+ pub(crate) fn decide(device: &Queried) -> Result<Capabilities, BelowFloor> {
+-    decide_under(device, small())
++    decide_under(device, Floor::requested())
+ }
+ 
+-/// [`decide`] under the floor (`small` false) or the small floor ([`small`]).
+-pub(crate) fn decide_under(device: &Queried, small: bool) -> Result<Capabilities, BelowFloor> {
++/// Evaluate the selected profile against the actual Vulkan queries.
++pub(crate) fn decide_under(device: &Queried, mode: Floor) -> Result<Capabilities, BelowFloor> {
+     if device.version < VERSION {
+         return Err(BelowFloor {
+             missing: vec![Missing::Version(device.version)],
+@@ -1597,7 +1612,7 @@ pub(crate) fn decide_under(device: &Queried, small: bool) -> Result<Capabilities
+     for feature in REQUIRED.iter().chain(portability) {
+         if *(feature.field)(&mut reported) == vk::TRUE {
+             *(feature.field)(&mut features) = vk::TRUE;
+-        } else if !(small && vulkan_name(feature.member) == SMALL_WITHOUT) {
++        } else if !mode.optional(&vulkan_name(feature.member)) {
+             missing.push(Missing::Feature {
+                 structure: feature.structure,
+                 member: vulkan_name(feature.member),
+@@ -1605,7 +1620,8 @@ pub(crate) fn decide_under(device: &Queried, small: bool) -> Result<Capabilities
+         }
+     }
+     for (name, value, needed) in limits(device) {
+-        let needed = if small && name.starts_with("maxComputeWorkGroup") {
++        let needed = if mode != Floor::Full && matches!(name, "maxComputeWorkGroupInvocations"
++            | "maxComputeWorkGroupSize[0]" | "maxComputeWorkGroupSize[1]") {
+             needed.min(SMALL_WORKGROUP)
+         } else {
+             needed
+diff --git a/crates/metal2vulkan-runtime/src/tests/floor.rs b/crates/metal2vulkan-runtime/src/tests/floor.rs
+index db8463d2221b323fdd7579a629e073d66c2cdf01..6c6593b7d0cc4d22ace3b76f641e1b06520fee94 100644
+--- a/crates/metal2vulkan-runtime/src/tests/floor.rs
++++ b/crates/metal2vulkan-runtime/src/tests/floor.rs
+@@ -489,29 +489,30 @@ fn under_the_floor_as_a_g78() -> Queried {
+ #[test]
+ fn the_small_floor_takes_a_device_without_the_layer_output_and_with_workgroups_of_512() {
+     let device = under_the_floor_as_a_g78();
+-    let below = crate::floor::decide_under(&device, false).expect_err("under the floor");
++    let below = crate::floor::decide_under(&device, crate::floor::Floor::Full)
++        .expect_err("under the floor");
+     let named: Vec<String> = below.missing.iter().map(|m| format!("{m:?}")).collect();
+     assert_eq!(named.len(), 4, "{named:?}");
+     assert!(named[0].contains("shaderOutputLayer"), "{named:?}");
+     assert!(named[1..].iter().all(|m| m.contains("maxComputeWorkGroup")), "{named:?}");
+-    let capabilities =
+-        crate::floor::decide_under(&device, true).unwrap_or_else(|below| panic!("{below}"));
++    let capabilities = crate::floor::decide_under(&device, crate::floor::Floor::Watch)
++        .unwrap_or_else(|below| panic!("{below}"));
+     // Left off, not asked of the device: the translator refuses what would write `Layer`.
+     assert_eq!(capabilities.features.vulkan12.shader_output_layer, vk::FALSE);
+ }
+ 
+ #[test]
+ fn the_small_floor_enables_the_layer_output_where_reported_and_is_the_floor_otherwise() {
+-    let capabilities = crate::floor::decide_under(&at_the_floor(), true)
++    let capabilities = crate::floor::decide_under(&at_the_floor(), crate::floor::Floor::Watch)
+         .unwrap_or_else(|below| panic!("{below}"));
+     assert_eq!(capabilities.features.vulkan12.shader_output_layer, vk::TRUE);
+     // Workgroups under 512 are under it too, and so is everything else the floor asks for.
+     let mut device = under_the_floor_as_a_g78();
+     device.limits.max_compute_work_group_invocations = 511;
+-    assert!(crate::floor::decide_under(&device, true).is_err());
++    assert!(crate::floor::decide_under(&device, crate::floor::Floor::Watch).is_err());
+     let mut device = under_the_floor_as_a_g78();
+     device.features.core.shader_int64 = vk::FALSE;
+-    assert!(crate::floor::decide_under(&device, true).is_err());
++    assert!(crate::floor::decide_under(&device, crate::floor::Floor::Watch).is_err());
+ }
+ 
+ #[test]
+@@ -2795,3 +2796,38 @@ fn a_mali_g715_shaped_device_is_above_the_floor() {
+         vk::TRUE
+     );
+ }
++
++#[test]
++fn phone_apps_uses_only_the_reported_features_and_limits() {
++    use crate::floor::{decide_under, shader_enables, Floor};
++    use metal2vulkan::device::VkFeature;
++    let mut d = under_the_floor_as_a_g78();
++    d.features.core.shader_int64 = vk::FALSE;
++    d.features.core.logic_op = vk::FALSE;
++    d.features.core.dual_src_blend = vk::FALSE;
++    d.features.vulkan12.shader_output_viewport_index = vk::FALSE;
++    assert_eq!(decide_under(&d, Floor::Full).unwrap_err().missing.len(), 8);
++    assert!(decide_under(&d, Floor::Watch).is_err());
++    let enabled = shader_enables(&decide_under(&d, Floor::PhoneApps).unwrap());
++    for f in [
++        VkFeature::ShaderInt64,
++        VkFeature::LogicOp,
++        VkFeature::DualSrcBlend,
++        VkFeature::ShaderOutputLayer,
++        VkFeature::ShaderOutputViewportIndex,
++    ] {
++        assert!(!enabled.features.contains(&f));
++    }
++    assert!(enabled.features.contains(&VkFeature::BufferDeviceAddress));
++    for limit in 0..3 {
++        let original = d.limits;
++        match limit {
++            0 => d.limits.max_compute_work_group_invocations = 511,
++            i => d.limits.max_compute_work_group_size[i - 1] = 511,
++        }
++        assert!(decide_under(&d, Floor::PhoneApps).is_err());
++        d.limits = original;
++    }
++    d.features.vulkan12.buffer_device_address = vk::FALSE;
++    assert!(decide_under(&d, Floor::PhoneApps).is_err());
++}
+diff --git a/crates/metal2vulkan-runtime/src/tests/one_path.rs b/crates/metal2vulkan-runtime/src/tests/one_path.rs
+index 78da036e553d05f885feb95874ba453c8224061b..155f88f769f1e5b914e4789b999cd6ccd963f5d2 100644
+--- a/crates/metal2vulkan-runtime/src/tests/one_path.rs
++++ b/crates/metal2vulkan-runtime/src/tests/one_path.rs
+@@ -76,11 +76,10 @@ const DEVICE_TYPE: &[&str] = &["device_type", "deviceType"];
+ /// The lines that may hold what the scan finds on them, each by its crate's path and its text
+ /// with the comment removed and trimmed.
+ const ALLOWED: &[(&str, &str)] = &[
+-    // The small floor (floor.rs, `small`): what the host asks for a guest that draws with less,
+-    // a watch's. It names no device: which devices are over it is decided by Vulkan's queries.
++    // The host selects the floor for this guest. Eligibility comes from the Vulkan queries.
+     (
+         "metal2vulkan-runtime/src/floor.rs",
+-        "*SMALL.get_or_init(|| std::env::var_os(\"M2V_SMALL_FLOOR\").is_some())",
++        "*MODE.get_or_init(|| match std::env::var_os(\"M2V_SMALL_FLOOR\") {",
+     ),
+     // Unified memory, decided by Vulkan's device type alone (rule 2).
+     (
+diff --git a/crates/metal2vulkan-validation/runtime-sources.sha256 b/crates/metal2vulkan-validation/runtime-sources.sha256
+index 3ce0f37c60ca401a25f5a4060026ee851fe674f2..3c4744e9be0b427214c20278bbc34b20b7248408 100644
+--- a/crates/metal2vulkan-validation/runtime-sources.sha256
++++ b/crates/metal2vulkan-validation/runtime-sources.sha256
+@@ -1 +1 @@
+-afa2b5e30482e1b5e75870c93cb3ef1301c02c4293d5d5a6f2c115df560a886c
++b208a17661a6190dd12e5fbbbf292db1e34742e68d8a1c317d6057f60e0075bf
+diff --git a/crates/metal2vulkan/src/cache/mod.rs b/crates/metal2vulkan/src/cache/mod.rs
+index 5269245cf2d8f44cc3795fb87933964fd00ce529..700be4b46ac845b831db80439e59918e6d8e2bef 100644
+--- a/crates/metal2vulkan/src/cache/mod.rs
++++ b/crates/metal2vulkan/src/cache/mod.rs
+@@ -60,7 +60,7 @@ mod tests;
+ /// unchanged version, and its bless records the version. Independent of the crate's version and of
+ /// [`ARTIFACT_FORMAT_VERSION`]. The commit that bumps it says what changed; this comment keeps no
+ /// history.
+-pub const SEMANTICS_VERSION: u32 = 2426;
++pub const SEMANTICS_VERSION: u32 = 2427;
+ 
+ /// The byte-layout version of encoded artifacts (`CompiledFunction::to_bytes` and the
+ /// [`PipelineArtifact`] encodings). Every encoded artifact carries it, and a decode under another
+@@ -93,7 +93,7 @@ pub const ARTIFACT_FORMAT_VERSION: u32 = 625;
+ /// changes no behaviour, and then updates that hash alone with the commit saying why, or changes
+ /// behaviour and also bumps this version. The commit that bumps it says what changed; this comment
+ /// keeps no history.
+-pub const RUNTIME_VERSION: u32 = 2596;
++pub const RUNTIME_VERSION: u32 = 2597;
+ 
+ /// Writes a digest as lowercase hex.
+ pub(crate) fn write_hex(f: &mut fmt::Formatter<'_>, name: &str, hash: &Hash256) -> fmt::Result {
+diff --git a/crates/metal2vulkan/src/device/derive.rs b/crates/metal2vulkan/src/device/derive.rs
+index 2b22c5588359ff08b3b340b49f9c3e3bba622673..aab7e85b9b92c35cca9563c16a7d71d39d478f04 100644
+--- a/crates/metal2vulkan/src/device/derive.rs
++++ b/crates/metal2vulkan/src/device/derive.rs
+@@ -61,8 +61,8 @@ impl Device {
+     /// a feature neither its version nor its listed extensions expose, a feature without the
+     /// feature Vulkan requires enabled with it, or `shaderQuadControl` without
+     /// `shaderMaximalReconvergence`, which every device with the one supports (`InvalidDescriptor`,
+-    /// the invariants `device::enables` states), and a device without `bufferDeviceAddress` and
+-    /// `shaderInt64`, which the identity domains need (`Unsupported{IdentityDomains}`).
++    /// the invariants `device::enables` states), and a device without `bufferDeviceAddress`,
++    /// which the identity domains need (`Unsupported{IdentityDomains}`).
+     ///
+     /// No identity decides anything: the description's `driver_id`, `driver_version`,
+     /// `vendor_id`, `device_id` and `device_name` are not read. The rasterizer splits clipped
+@@ -136,13 +136,14 @@ impl Device {
+     }
+ }
+ 
+-/// The identity domains need device addresses and 64-bit integers: a pointer is a 64-bit device
+-/// address.
++/// A buffer's address remains 64 bits on devices that carry it in two 32-bit words.
+ fn identity_domains(desc: &DeviceDescription) -> Result<(), Error> {
+-    let needs = [VkFeature::BufferDeviceAddress, VkFeature::ShaderInt64];
+-    if !needs.iter().all(|&f| desc.has(f)) {
+-        let all = needs.iter().map(|&f| Capability::Feature(f)).collect();
+-        return Err(Unsupported::needs_any_of(Feature::IdentityDomains, vec![all]).into());
++    if !desc.has(VkFeature::BufferDeviceAddress) {
++        return Err(Unsupported::needs(
++            Feature::IdentityDomains,
++            Capability::Feature(VkFeature::BufferDeviceAddress),
++        )
++        .into());
+     }
+     Ok(())
+ }
+diff --git a/crates/metal2vulkan/src/device/mod.rs b/crates/metal2vulkan/src/device/mod.rs
+index 3573e368846cf2fb94615f101f31001d3c29694d..962426605c9bfc0d8dbbfcc173fbdae12b6f5baa 100644
+--- a/crates/metal2vulkan/src/device/mod.rs
++++ b/crates/metal2vulkan/src/device/mod.rs
+@@ -14,7 +14,7 @@
+ //! [`Device::from_queries`] derives an opaque [`DeviceProfile`] from the description's Vulkan
+ //! queries; no driver or GPU identity decides anything, and no `VkDevice` is needed. A pointer is
+ //! the device address it holds and a texture's or sampler's handle is its `gpuResourceID` (the
+-//! identity domains), so it refuses a device without `bufferDeviceAddress` and `shaderInt64`,
++//! identity domains), so it refuses a device without `bufferDeviceAddress`,
+ //! as it refuses a device below Vulkan 1.2 and an inconsistent description. A [`Device`] is cheap
+ //! to clone, and every compile and plan takes one:
+ //!
+diff --git a/crates/metal2vulkan/src/device/tests/description.rs b/crates/metal2vulkan/src/device/tests/description.rs
+index 66269b0fc9ce6d3771c1da30e1560e38f7885454..f1bc54981022a2a7af413edca3a73b3eb33453df 100644
+--- a/crates/metal2vulkan/src/device/tests/description.rs
++++ b/crates/metal2vulkan/src/device/tests/description.rs
+@@ -748,8 +748,7 @@ fn required_features_are_cumulative() {
+ 
+ /// With feature `serde`, every committed description survives a JSON round trip unchanged, and the
+ /// `Device` rebuilt from the decoded description has the original's profile fingerprint, or, where
+-/// the description cannot take the identity domains (without `bufferDeviceAddress` and
+-/// `shaderInt64`), the same refusal: what an out-of-process compile worker needs to compile for the
++/// the description cannot take the identity domains (without `bufferDeviceAddress`), the same refusal: what an out-of-process compile worker needs to compile for the
+ /// consumer's device (worker recipe step 1).
+ #[cfg(feature = "serde")]
+ #[test]
+diff --git a/crates/metal2vulkan/src/device/tests/profile.rs b/crates/metal2vulkan/src/device/tests/profile.rs
+index c2bb15eff64aaa9a94be80851dc0a9d8ecec9fd3..9f19eb7d51a4b25a583c9bbe3f559d5d739ceb60 100644
+--- a/crates/metal2vulkan/src/device/tests/profile.rs
++++ b/crates/metal2vulkan/src/device/tests/profile.rs
+@@ -233,22 +233,17 @@ fn below_1_2_is_refused() {
+     }
+ }
+ 
+-/// The identity domains need `bufferDeviceAddress` and `shaderInt64`: a device without either,
+-/// below the runtime's floor, which requires both, is refused at `Device::from_queries`:
+-/// `Unsupported{IdentityDomains}` naming both. What they lower is `tests::engine_identity`'s.
+ #[test]
+-fn the_identity_domains_need_addresses_and_64_bit_integers() {
+-    let both = [VkFeature::BufferDeviceAddress, VkFeature::ShaderInt64];
+-    let both = both.map(Capability::Feature).to_vec();
++fn the_identity_domains_need_device_addresses_even_when_carried_in_words() {
++    assert!(Device::from_queries(floor_without(&[VkFeature::ShaderInt64])).is_ok());
+     for without in [
+         &[VkFeature::BufferDeviceAddress, VkFeature::ShaderInt64][..],
+         &[VkFeature::BufferDeviceAddress],
+-        &[VkFeature::ShaderInt64],
+     ] {
+         match Device::from_queries(floor_without(without)) {
+             Err(Error::Unsupported(u)) => {
+-                assert_eq!(u.feature, Feature::IdentityDomains, "{without:?}");
+-                assert_eq!(u.needs, Needs::AnyOf(vec![both.clone()]), "{without:?}");
++                assert_eq!(u.feature, Feature::IdentityDomains);
++                assert_eq!(u.needs, Needs::AnyOf(vec![vec![Capability::Feature(VkFeature::BufferDeviceAddress)]]));
+             }
+             other => panic!("{without:?}: {:?}", other.map(|_| ())),
+         }
+diff --git a/crates/metal2vulkan/src/error/mod.rs b/crates/metal2vulkan/src/error/mod.rs
+index 0c364de624cb607fac09d377da8a4261ac8e0a72..2887298502516df17ec3f0f40b3a059b9bd1f880 100644
+--- a/crates/metal2vulkan/src/error/mod.rs
++++ b/crates/metal2vulkan/src/error/mod.rs
+@@ -716,6 +716,8 @@ pub enum Feature {
+     DescriptorCount,
+ 
+     // ---- Arithmetic ----
++    /// 64-bit integer operations or data that cannot be represented by the word-address path.
++    Int64Arithmetic,
+     /// 64-bit float arithmetic.
+     Float64Arithmetic,
+ 
+@@ -875,8 +877,8 @@ pub enum Feature {
+     PushWindow,
+     /// The identity pointer and handle domains, where a pointer is the device address it holds and
+     /// a texture's or sampler's handle is its `gpuResourceID`: on a device without
+-    /// `bufferDeviceAddress` and `shaderInt64`
+-    /// (needing them, with no cause), and, on any device, a compile of a function holding a form
++    /// `bufferDeviceAddress`
++    /// (needing it, with no cause), and, on any device, a compile of a function holding a form
+     /// they do not lower yet ([`Needs::NotImplemented`], the form named by [`IdentityCause`]).
+     IdentityDomains,
+     /// A constants-block record LLVM defines that the typed model has no form for (a block
+diff --git a/crates/metal2vulkan/src/lower/emit.rs b/crates/metal2vulkan/src/lower/emit.rs
+index 1b61a624f74f5fd07c00a49dd5ef46dae21b7950..b49d72dfc12536a4b3a30dad93a2df8c6956cf13 100644
+--- a/crates/metal2vulkan/src/lower/emit.rs
++++ b/crates/metal2vulkan/src/lower/emit.rs
+@@ -99,6 +99,7 @@ pub struct Declared {
+ /// Declare the plan's module-scope objects: the access family's views, the push block, then
+ /// every other family's objects.
+ fn declare(mb: &mut ModuleBuilder, plan: &Plan) -> BResult<Declared> {
++    mb.word_addresses = plan.word_addresses;
+     // Before any instruction: every `half` rounding's quantize the device's form.
+     mb.set_quantize_form(plan.families.arith.quantize);
+     mb.set_native_half(plan.families.arith.native_half);
+@@ -117,7 +118,10 @@ fn declare(mb: &mut ModuleBuilder, plan: &Plan) -> BResult<Declared> {
+         };
+         let ty = match crate::lower::push::shape(f.field) {
+             crate::lower::push::FieldShape::U32 => u32_,
+-            // Interned only when placed: a 64-bit type requires `shaderInt64`.
++            // Both representations keep the eight-byte host push layout.
++            crate::lower::push::FieldShape::U64 if plan.word_addresses => {
++                mb.ty(Type::Vector { elem: u32_, len: 2 })?
++            }
+             crate::lower::push::FieldShape::U64 => mb.ty(Type::Int {
+                 width: 64,
+                 signed: false,
+@@ -786,7 +790,14 @@ impl<'a> EmitCx<'a> {
+             // access family declares and reads.
+             return access::table_field(self, fb, field);
+         };
+-        Self::load_member(fb, g, member.index)
++        let value = Self::load_member(fb, g, member.index)?;
++        if self.plan.word_addresses
++            && crate::lower::push::shape(field) == crate::lower::push::FieldShape::U64
++        {
++            let scalar = fb.uint_ty(64)?;
++            return fb.convert(ConvOp::Bitcast, value, scalar);
++        }
++        Ok(value)
+     }
+ 
+     /// Load member `index` of push block `push` in the open block.
+diff --git a/crates/metal2vulkan/src/lower/select.rs b/crates/metal2vulkan/src/lower/select.rs
+index cd96cff5813d4e4e2a75fca90bbc740cec91af2a..37e5fc5df3f076c759b6971ac96990980f943454 100644
+--- a/crates/metal2vulkan/src/lower/select.rs
++++ b/crates/metal2vulkan/src/lower/select.rs
+@@ -363,6 +363,8 @@ impl ReadIndex {
+ /// The per-function plan.
+ #[derive(Clone, Debug, PartialEq, Eq)]
+ pub struct Plan {
++    /// Carry buffer addresses in two words when native 64-bit integers are unavailable.
++    pub word_addresses: bool,
+     pub stage: Stage,
+     pub values: ValueIndex,
+     /// One per instruction needing lowering, by [`ValueId`].
+@@ -1658,6 +1660,7 @@ fn finish(
+ 
+     let precision: Vec<PrecisionNote> = cx.precision.into_iter().collect();
+     let plan = Plan {
++        word_addresses: !p.enabled().features.contains(&crate::device::VkFeature::ShaderInt64),
+         stage,
+         values: cx.values,
+         strategy: sel.strategy,
+diff --git a/crates/metal2vulkan/src/spirv/builder/module.rs b/crates/metal2vulkan/src/spirv/builder/module.rs
+index a3fd8539f53adab6a4efb9dbc9b29c1a4d4b8dff..2399822718535918a707a1366ac8c9aeae6dee38 100644
+--- a/crates/metal2vulkan/src/spirv/builder/module.rs
++++ b/crates/metal2vulkan/src/spirv/builder/module.rs
+@@ -47,6 +47,9 @@ pub(super) struct BlockDraft {
+ /// before recording anything, so a rejected call leaves the builder unchanged.
+ #[derive(Debug, Default)]
+ pub struct ModuleBuilder {
++    /// Use Vulkan's uvec2 physical pointer representation on a device without shaderInt64.
++    pub(crate) word_addresses: bool,
++    pub(super) address_words: HashMap<Value, Value>,
+     types: Types,
+     consts: Consts,
+     const_values: Vec<Value>,
+@@ -305,6 +308,7 @@ impl ModuleBuilder {
+             + vec_bytes(&self.const_values)
+             + vec_bytes(&self.values)
+             + vec_bytes(&self.globals)
++            + map_bytes(&self.address_words)
+             + map_bytes(&self.resources)
+             + map_bytes(&self.varyings)
+             + map_bytes(&self.builtins)
+diff --git a/crates/metal2vulkan/src/spirv/builder/ops/mod.rs b/crates/metal2vulkan/src/spirv/builder/ops/mod.rs
+index cbd090571c1a895a5bee75ed669f96d3329a96a8..ee31dbf4e867a89274c9679ed424c8d9ddd8b9e3 100644
+--- a/crates/metal2vulkan/src/spirv/builder/ops/mod.rs
++++ b/crates/metal2vulkan/src/spirv/builder/ops/mod.rs
+@@ -23,6 +23,7 @@ pub mod memory;
+ pub mod mesh;
+ pub mod misc;
+ pub mod ray;
++mod word_address;
+ 
+ #[cfg(test)]
+ mod tests;
+@@ -213,6 +214,11 @@ impl FunctionBuilder<'_> {
+ 
+     /// Append `inst` with a result of type `ty`.
+     pub(crate) fn emit(&mut self, inst: Inst, ty: TypeId) -> BResult<Value> {
++        if self.mb().word_addresses {
++            if let Some(v) = self.lower_word_address(&inst, ty)? {
++                return Ok(v);
++            }
++        }
+         self.append(inst, Some(ty))?
+             .ok_or(BuildError::IdSpaceExhausted)
+     }
+diff --git a/crates/metal2vulkan/src/spirv/builder/ops/tests.rs b/crates/metal2vulkan/src/spirv/builder/ops/tests.rs
+index d7c3a3f5e0abc05b078e124b602e7f1fe94b8d93..a3dc9ccc50198d27643960e46a8ae96d80d2009c 100644
+--- a/crates/metal2vulkan/src/spirv/builder/ops/tests.rs
++++ b/crates/metal2vulkan/src/spirv/builder/ops/tests.rs
+@@ -2245,6 +2245,117 @@ mod folding {
+             .collect()
+     }
+ 
++    #[test]
++    fn address_words_preserve_full_width_arithmetic_without_shader_int64() {
++        use crate::budget::{Budget, Meter};
++        use crate::device::requirements::VkFeature;
++        use crate::spirv::dead::remove_dead;
++
++        let edges = [
++            0_u64,
++            1,
++            0x8000_0000,
++            0xffff_ffff,
++            1 << 32,
++            0x1234_5678_9abc_def0,
++            0xfedc_ba98_7654_3210,
++            u64::MAX,
++        ];
++        let mut input = Vec::new();
++        let mut expected = Vec::new();
++        let words = |v: u64| [v as u32, (v >> 32) as u32];
++        for &x in &edges {
++            for &y in &edges {
++                input.extend(words(x));
++                input.extend(words(y));
++                for v in [
++                    x.wrapping_add(y),
++                    x.wrapping_sub(y),
++                    x.wrapping_mul(y),
++                    x & y,
++                    x | y,
++                    x ^ y,
++                    if (x as u32) < y as u32 { x } else { y },
++                    if x == y { x } else { 0 },
++                    if x != y { x } else { 0 },
++                    (x as i32) as u64,
++                    (x as u32) as u64,
++                ] {
++                    expected.extend(words(v));
++                }
++            }
++        }
++        let mut m = kernel(&|fb, inp, i| {
++            fb.module().word_addresses = true;
++            let u32_ty = uint(fb, 32);
++            let u64_ty = uint(fb, 64);
++            let i32_ty = int(fb.module(), 32, true);
++            let i64_ty = int(fb.module(), 64, true);
++            let pair = vec(fb.module(), u32_ty, 2);
++            let four = k(fb, 4);
++            let base = fb.binary(BinOp::IMul, i, four).expect("offset");
++            let mut load = |at| {
++                let at = k(fb, at);
++                let at = fb.binary(BinOp::IAdd, base, at).expect("offset");
++                let at = word(fb, inp, at);
++                fb.load(at, MemAccess::default()).expect("word")
++            };
++            let (xl, xh, yl, yh) = (load(0), load(1), load(2), load(3));
++            let mut join = |lo, hi| {
++                let v = fb.composite_construct(pair, &[lo, hi]).expect("pair");
++                fb.convert(ConvOp::Bitcast, v, u64_ty).expect("address")
++            };
++            let x = join(xl, xh);
++            let y = join(yl, yh);
++            let mut values = Vec::new();
++            for op in [
++                BinOp::IAdd,
++                BinOp::ISub,
++                BinOp::IMul,
++                BinOp::BitwiseAnd,
++                BinOp::BitwiseOr,
++                BinOp::BitwiseXor,
++            ] {
++                values.push(fb.binary(op, x, y).expect("address operation"));
++            }
++            let less = fb.binary(BinOp::ULessThan, xl, yl).expect("compare");
++            values.push(fb.select(less, x, y).expect("select"));
++            let null = fb.module().constant(Constant::Null { ty: u64_ty }).expect("null");
++            let null = fb.module().const_value(null).expect("null value");
++            for op in [BinOp::IEqual, BinOp::INotEqual] {
++                let cond = fb.binary(op, x, y).expect("address comparison");
++                values.push(fb.select(cond, x, null).expect("select or zero"));
++            }
++            let signed = fb.convert(ConvOp::Bitcast, xl, i32_ty).expect("signed");
++            values.push(
++                fb.convert(ConvOp::SConvert, signed, i64_ty)
++                    .expect("sign extend"),
++            );
++            values.push(
++                fb.convert(ConvOp::UConvert, xl, u64_ty)
++                    .expect("zero extend"),
++            );
++            let mut out = Vec::new();
++            for v in values {
++                let v = fb.convert(ConvOp::Bitcast, v, pair).expect("result pair");
++                out.push(fb.composite_extract(v, &[0]).expect("low word"));
++                out.push(fb.composite_extract(v, &[1]).expect("high word"));
++            }
++            out
++        });
++        remove_dead(&mut m, &mut Meter::new(&Budget::default())).expect("dead code");
++        assert!(!m.requirements.features.contains(&VkFeature::ShaderInt64));
++        assert_eq!(
++            run_kernel(
++                &m,
++                (edges.len() * edges.len()) as u32,
++                expected.len() as u32,
++                &input
++            ),
++            expected
++        );
++    }
++
+     /// `OpUMulExtended` and `OpSMulExtended` of 64-bit lanes, which the builder emits from the
+     /// operands' 32-bit halves (`mul_extended_from_halves`), give the exact 128-bit product, its
+     /// low and high words, of every pair of edge operands (0, 1, 2, -1, `i64::MIN`, `i64::MAX`,
+diff --git a/crates/metal2vulkan/src/spirv/builder/ops/word_address.rs b/crates/metal2vulkan/src/spirv/builder/ops/word_address.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..5f08e636da41e716d21b5fe59ccc213d14a6f18a
+--- /dev/null
++++ b/crates/metal2vulkan/src/spirv/builder/ops/word_address.rs
+@@ -0,0 +1,220 @@
++// SPDX-License-Identifier: GPL-2.0-or-later OR LGPL-3.0-or-later
++//! The host still passes eight-byte buffer addresses. SPIR-V permits a physical pointer to
++//! be bitcast directly from a uvec2. Keep the two words through address arithmetic, including
++//! carries and bounds selects. A logical i64 result records its equivalent word pair, so the
++//! ordinary dead-code pass removes the i64 cast once all uses have consumed its words.
++//! Any remaining use of actual i64 still goes through the normal feature verifier.
++
++use super::FunctionBuilder;
++use crate::spirv::error::{BResult, BuildError};
++use crate::spirv::ids::{TypeId, Value};
++use crate::spirv::ir::{
++    BinOp, ConstKind, Constant, Contraction, ConvOp, Inst, Type, UnOp, ValueOrigin,
++};
++
++impl FunctionBuilder<'_> {
++    fn pair_type(&mut self) -> BResult<TypeId> {
++        let elem = self.uint_ty(32)?;
++        self.module().ty(Type::Vector { elem, len: 2 })
++    }
++
++    fn word(&mut self, n: u32) -> BResult<Value> {
++        let c = self.u32_const(n)?;
++        self.module().const_value(c)
++    }
++
++    fn pair(&mut self, lo: Value, hi: Value) -> BResult<Value> {
++        let ty = self.pair_type()?;
++        self.composite_construct(ty, &[lo, hi])
++    }
++
++    fn words_of(&mut self, v: Value) -> BResult<Option<Value>> {
++        if let Some(&p) = self.mb().address_words.get(&v) {
++            return Ok(Some(p));
++        }
++        let ty = self.value_ty(v)?;
++        if matches!(self.mb().types().get(ty)?, Type::Int { width: 64, .. }) {
++            if let ValueOrigin::Const(id) = self.origin(v)? {
++                let n = match self.mb().consts().get(id)?.kind {
++                    ConstKind::Plain(Constant::Scalar { bits, .. }) => bits.0,
++                    ConstKind::Plain(Constant::Null { .. }) => 0,
++                    _ => return Ok(None),
++                };
++                let lo = self.word(n as u32)?;
++                let hi = self.word((n >> 32) as u32)?;
++                return self.pair(lo, hi).map(Some);
++            }
++        }
++        Ok(None)
++    }
++
++    fn scalar_from_words(&mut self, words: Value, ty: TypeId) -> BResult<Value> {
++        let op = Inst::Convert {
++            op: ConvOp::Bitcast,
++            a: words,
++            contract: Contraction::Allowed,
++        };
++        let scalar = self
++            .append(op, Some(ty))?
++            .ok_or(BuildError::IdSpaceExhausted)?;
++        self.module().address_words.insert(scalar, words);
++        Ok(scalar)
++    }
++
++    fn bits_as(&mut self, v: Value, ty: TypeId) -> BResult<Value> {
++        if self.value_ty(v)? == ty {
++            Ok(v)
++        } else {
++            self.convert(ConvOp::Bitcast, v, ty)
++        }
++    }
++
++    pub(super) fn lower_word_address(&mut self, inst: &Inst, ty: TypeId) -> BResult<Option<Value>> {
++        let wide = matches!(self.mb().types().get(ty)?, Type::Int { width: 64, .. });
++        match *inst {
++            Inst::Convert {
++                op: ConvOp::Bitcast,
++                a,
++                ..
++            } if wide => {
++                let from = self.value_ty(a)?;
++                if from == self.pair_type()? {
++                    return self.scalar_from_words(a, ty).map(Some);
++                }
++                if let Some(words) = self.words_of(a)? {
++                    return self.scalar_from_words(words, ty).map(Some);
++                }
++            }
++            Inst::Convert {
++                op: ConvOp::ConvertUToPtr,
++                a,
++                ..
++            } => {
++                if let Some(words) = self.words_of(a)? {
++                    return self.convert(ConvOp::Bitcast, words, ty).map(Some);
++                }
++            }
++            Inst::Convert {
++                op: ConvOp::Bitcast,
++                a,
++                ..
++            } if !wide => {
++                if let Some(words) = self.words_of(a)? {
++                    return self.bits_as(words, ty).map(Some);
++                }
++            }
++            Inst::Convert {
++                op: op @ (ConvOp::UConvert | ConvOp::SConvert),
++                a,
++                ..
++            } => {
++                let from = self.value_ty(a)?;
++                if wide && matches!(self.mb().types().get(from)?, Type::Int { width: 32, .. }) {
++                    let u32_ty = self.uint_ty(32)?;
++                    let lo = self.bits_as(a, u32_ty)?;
++                    let hi = if op == ConvOp::SConvert {
++                        let shift = self.word(31)?;
++                        self.binary(BinOp::ShiftRightArithmetic, lo, shift)?
++                    } else {
++                        self.word(0)?
++                    };
++                    let pair = self.pair(lo, hi)?;
++                    return self.scalar_from_words(pair, ty).map(Some);
++                }
++                if matches!(self.mb().types().get(ty)?, Type::Int { width: 32, .. }) {
++                    if let Some(pair) = self.words_of(a)? {
++                        let low = self.composite_extract(pair, &[0])?;
++                        return self.bits_as(low, ty).map(Some);
++                    }
++                }
++            }
++            Inst::Binary {
++                op: op @ (BinOp::IEqual | BinOp::INotEqual),
++                a,
++                b,
++                ..
++            } => {
++                if let (Some(a), Some(b)) = (self.words_of(a)?, self.words_of(b)?) {
++                    let lanes = self.binary(op, a, b)?;
++                    let reduce = if op == BinOp::IEqual {
++                        UnOp::All
++                    } else {
++                        UnOp::Any
++                    };
++                    return self.unary(reduce, lanes).map(Some);
++                }
++            }
++            Inst::Select { cond, t, f } if wide => {
++                if let (Some(t), Some(f)) = (self.words_of(t)?, self.words_of(f)?) {
++                    let pair = self.select(cond, t, f)?;
++                    return self.scalar_from_words(pair, ty).map(Some);
++                }
++            }
++            Inst::Binary { op, a, b, .. }
++                if wide
++                    && matches!(
++                        op,
++                        BinOp::IAdd
++                            | BinOp::ISub
++                            | BinOp::IMul
++                            | BinOp::BitwiseAnd
++                            | BinOp::BitwiseOr
++                            | BinOp::BitwiseXor
++                    ) =>
++            {
++                if let (Some(a), Some(b)) = (self.words_of(a)?, self.words_of(b)?) {
++                    let pair = self.word_arithmetic(op, a, b)?;
++                    return self.scalar_from_words(pair, ty).map(Some);
++                }
++            }
++            _ => {}
++        }
++        Ok(None)
++    }
++
++    fn word_arithmetic(&mut self, op: BinOp, a: Value, b: Value) -> BResult<Value> {
++        if matches!(op, BinOp::BitwiseAnd | BinOp::BitwiseOr | BinOp::BitwiseXor) {
++            return self.binary(op, a, b);
++        }
++        let al = self.composite_extract(a, &[0])?;
++        let bl = self.composite_extract(b, &[0])?;
++        let ah = self.composite_extract(a, &[1])?;
++        let bh = self.composite_extract(b, &[1])?;
++        let (lo, hi) = match op {
++            BinOp::IAdd => {
++                let sum = self.binary(BinOp::IAddCarry, al, bl)?;
++                let lo = self.composite_extract(sum, &[0])?;
++                let carry = self.composite_extract(sum, &[1])?;
++                let hi = self.binary(BinOp::IAdd, ah, bh)?;
++                (lo, self.binary(BinOp::IAdd, hi, carry)?)
++            }
++            BinOp::ISub => {
++                let borrowed = self.binary(BinOp::ULessThan, al, bl)?;
++                let one = self.word(1)?;
++                let zero = self.word(0)?;
++                let borrow = self.select(borrowed, one, zero)?;
++                let hi = self.binary(BinOp::ISub, ah, bh)?;
++                (
++                    self.binary(BinOp::ISub, al, bl)?,
++                    self.binary(BinOp::ISub, hi, borrow)?,
++                )
++            }
++            BinOp::IMul => {
++                let low_product = self.binary(BinOp::UMulExtended, al, bl)?;
++                let lo = self.composite_extract(low_product, &[0])?;
++                let hi = self.composite_extract(low_product, &[1])?;
++                let ab = self.binary(BinOp::IMul, al, bh)?;
++                let ba = self.binary(BinOp::IMul, ah, bl)?;
++                let hi = self.binary(BinOp::IAdd, hi, ab)?;
++                (lo, self.binary(BinOp::IAdd, hi, ba)?)
++            }
++            _ => {
++                return Err(super::err(
++                    op.to_spirv(),
++                    crate::spirv::error::OperandRule::ResultType,
++                ))
++            }
++        };
++        self.pair(lo, hi)
++    }
++}
+diff --git a/crates/metal2vulkan/src/spirv/verify/mod.rs b/crates/metal2vulkan/src/spirv/verify/mod.rs
+index 7ae01fc38f712ed122adc5114a93708dcb43d228..30b2f885829d4cf30c4e38be80c0b603e9232da8 100644
+--- a/crates/metal2vulkan/src/spirv/verify/mod.rs
++++ b/crates/metal2vulkan/src/spirv/verify/mod.rs
+@@ -41,7 +41,7 @@
+ //!   contains (a transform that changes the module re-derives them).
+ //! - **Profile rules** ([`verify`] only): no `Workgroup` initializer unless the profile enables
+ //!   `shaderZeroInitializeWorkgroupMemory`, and none but `OpConstantNull`; the requirements are a
+-//!   subset of the profile (`Internal(RequirementsExceedProfile)`).
++//!   subset of the profile. A shader still using native 64-bit integers requires `shaderInt64`.
+ //!
+ //! A pass counts what it covered as it checks it, and that count is the module's public
+ //! [`ModuleStats`]: the verifier runs on every translation, so the statistics cost nothing beyond
+@@ -233,6 +233,9 @@ impl From<VerifyError> for Error {
+             VerifyError::Rule(v) => {
+                 Error::Internal(InternalError::new(InternalKind::Verify, format!("{v:?}")))
+             }
++            VerifyError::ExceedsProfile(
++                c @ Capability::Feature(crate::device::VkFeature::ShaderInt64),
++            ) => crate::error::Unsupported::needs(crate::error::Feature::Int64Arithmetic, c).into(),
+             VerifyError::ExceedsProfile(c) => Error::Internal(InternalError::new(
+                 InternalKind::RequirementsExceedProfile,
+                 format!("{c:?}"),
+@@ -243,7 +246,8 @@ impl From<VerifyError> for Error {
+ }
+ 
+ /// The full verifier: every structural rule, then the profile rules. A broken rule is
+-/// `Internal(Verify)`; requirements beyond the profile are `Internal(RequirementsExceedProfile)`.
++/// `Internal(Verify)`. A remaining native 64-bit integer on a word-address device is unsupported.
++/// Other requirements beyond the profile are `Internal(RequirementsExceedProfile)`.
+ pub fn verify(
+     m: &TypedModule,
+     profile: &DeviceProfile,
+diff --git a/crates/metal2vulkan/src/tests/engine_identity_render.rs b/crates/metal2vulkan/src/tests/engine_identity_render.rs
+index 37da6b4a6d12ff0ea188c1ed45d9fd76659a8735..2d588b76ee41d035d2c05dae4e530a4a4134f236 100644
+--- a/crates/metal2vulkan/src/tests/engine_identity_render.rs
++++ b/crates/metal2vulkan/src/tests/engine_identity_render.rs
+@@ -61,7 +61,11 @@ const PROFILES: [&str; 2] = ["lavapipe", "moltenvk-m3"];
+ 
+ /// The fixture's library, or `None` (printed) where `llvm-as` is missing.
+ fn library() -> Option<Library> {
+-    let ll = engine_dir().join("../examples/runtime_examples.ll");
++    fixture_library("../examples/runtime_examples.ll")
++}
++
++fn fixture_library(name: &str) -> Option<Library> {
++    let ll = engine_dir().join(name);
+     match llvm_assemble(&ll) {
+         Ok(bitcode) => Some(Library::from_air(&bitcode).expect("the library")),
+         Err(AssembleError::Missing(why)) => {
+@@ -191,6 +195,96 @@ fn from_queries_lowers_a_vertex_function_over_its_pushed_buffer_addresses() {
+     }
+ }
+ 
++const PHONE_APPS_ABSENT: [VkFeature; 5] = [
++    VkFeature::ShaderInt64,
++    VkFeature::LogicOp,
++    VkFeature::DualSrcBlend,
++    VkFeature::ShaderOutputLayer,
++    VkFeature::ShaderOutputViewportIndex,
++];
++
++fn phone_apps_device() -> Device {
++    let mut desc = description("runtime-floor").unwrap();
++    for feature in PHONE_APPS_ABSENT {
++        desc.features.remove(&feature);
++    }
++    desc.limits.max_compute_work_group_invocations = 512;
++    desc.limits.max_compute_work_group_size[..2].fill(512);
++    Device::from_queries(desc).unwrap()
++}
++
++#[test]
++fn phone_apps_compiles_a_buffer_backed_draw_with_512_threads_and_no_int64() {
++    use crate::spirv_binary::{parse_bytes, Operand};
++    use crate::spv::{Capability as SpvCapability, Op};
++
++    let Some(library) = library() else {
++        return;
++    };
++    let device = phone_apps_device();
++    let pipeline = device
++        .compile_render_pipeline(&descriptor(&library), &Budget::standard())
++        .unwrap();
++    assert!(pipeline
++        .requirements
++        .features
++        .contains(&VkFeature::BufferDeviceAddress));
++    assert!(PHONE_APPS_ABSENT
++        .iter()
++        .all(|feature| !pipeline.requirements.features.contains(feature)));
++    assert_eq!(
++        pipeline
++            .stages
++            .iter()
++            .map(|stage| stage.stage)
++            .collect::<Vec<_>>(),
++        [vk::ShaderStage::VERTEX, vk::ShaderStage::FRAGMENT]
++    );
++    for stage in &pipeline.stages {
++        let bytes = metal2vulkan_devtools::fuzz::word_bytes(&stage.spirv);
++        let module = parse_bytes(&bytes).unwrap();
++        assert!(!module.instructions.iter().any(|inst| {
++            inst.opcode == Op::Capability
++                && inst.operands == [Operand::Word(SpvCapability::Int64 as u32)]
++                || inst.opcode == Op::TypeInt && inst.operands.first() == Some(&Operand::Word(64))
++        }));
++        check_words_valid(&stage.spirv, &pipeline.requirements, device.profile())
++            .unwrap_or_else(|err| panic!("{:?}: {err}", stage.stage));
++    }
++}
++
++#[test]
++fn phone_apps_reports_the_missing_feature_for_native_64_bit_division() {
++    use crate::pipeline::descriptor::ComputePipelineDescriptor;
++
++    let Some(library) = fixture_library("../kernel_divide_shapes.ll") else {
++        return;
++    };
++    let function = library.function("divshapes").unwrap();
++    let descriptor =
++        ComputePipelineDescriptor::new(StageSource::Function(FunctionDescriptor::new(function)));
++    let budget = Budget::standard();
++    let native = Device::from_queries(description("runtime-floor").unwrap()).unwrap();
++    let accepted = native
++        .compile_compute_pipeline(&descriptor, &budget)
++        .unwrap();
++    assert!(accepted
++        .requirements
++        .features
++        .contains(&VkFeature::ShaderInt64));
++
++    let result = phone_apps_device().compile_compute_pipeline(&descriptor, &budget);
++    match result {
++        Err(Error::Unsupported(unsupported)) => {
++            assert_eq!(
++                unsupported.needs,
++                Needs::AnyOf(vec![vec![Capability::Feature(VkFeature::ShaderInt64)]])
++            );
++        }
++        other => panic!("expected shaderInt64 refusal, got {:?}", other.map(|_| ())),
++    }
++}
++
+ #[test]
+ fn from_queries_pushes_a_render_pipeline_dense_by_link() {
+     let Some(library) = library() else {

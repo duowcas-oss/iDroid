@@ -187,7 +187,7 @@ void make_dynamic_region(const char* guest_dir) {
   register_file(g_cache.dev, g_cache.ino, cache_guest_path());
 }
 
-// Where there is a GPU, the window server composites with Metal as it does on a phone:
+// Where the window server can use the GPU, it composites with Metal as it does on a phone:
 // the two functions of QuartzCore that fwprep turned to the CPU renderer in the cache's
 // file (codePatches in tools/fwprep/cache.go) get their first instructions back, in this
 // process's copy of the pages. A word that is neither the patch's nor the original's is
@@ -596,7 +596,11 @@ void map_shared_cache(const char* guest_dir) {
   }
   closedir(d);
   if (gpu::present()) {
-    if (identity::phone()) restore_metal_compositor(); else restore_replaced_words(host);
+    if (identity::phone()) {
+      if (!gpu::kept_from("backboardd")) restore_metal_compositor();
+    } else {
+      restore_replaced_words(host);
+    }
   }
   if (identity::phone()) set_counter_rate();
   patch_shared_cache_fast_svc();

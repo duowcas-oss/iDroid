@@ -51,6 +51,9 @@ final class Gpu {
     private static final String SHIM = "libidroid_vulkan.so";
     /** Beside the root: the driver the last host that took a device had, "turnip" or "system". */
     private static final String DRIVER = "gpu-driver";
+    // Stable name of a Vulkan feature in the system driver's refusal. Try the reduced
+    // phone profile only after the full profile failed on every available driver.
+    private static final String INT64 = "VkPhysicalDeviceFeatures.shaderInt64";
 
     /**
      * Starts the host and returns ikernel's options for a boot that draws with it; none
@@ -61,7 +64,8 @@ final class Gpu {
      * metal2vulkan's floor, its host is tried once more under the small floor (floor.rs,
      * `small`: ARM's Mali-G78 is over that one), and then draws for the apps alone, the window
      * server compositing on the CPU (`--gpu-not backboardd`; the translator refuses the
-     * two-plane blends it composites with).
+     * two-plane blends it composites with). A phone whose system driver lacks shaderInt64
+     * can also try apps-only rendering, with buffer addresses held in two words.
      */
     static List<String> start(Context c, File home) {
         String libs = c.getApplicationInfo().nativeLibraryDir;
@@ -76,9 +80,11 @@ final class Gpu {
             }
             log.delete();
             boolean watch = Device.current(c) == Device.WATCH;
+            boolean tryApps = watch;
             boolean stuck = false;
-            for (int pass = 0; pass < (watch ? 2 : 1) && !stuck; pass++)
+            for (int pass = 0; pass < (tryApps ? 2 : 1) && !stuck; pass++)
             for (boolean turnip : drivers(c, home)) {
+                if (pass == 1 && !watch && turnip) continue;
                 boolean small = pass == 1;
                 // The frames go to this app's window through the relay the package carries for a
                 // host of another user (the development boot's): for this one it only connects.
@@ -100,20 +106,24 @@ final class Gpu {
                 }
                 Collections.addAll(cmd, "--display", libs + "/libidroidrelay.so", SOCKET);
                 long from = log.length();
-                Process p = launch(cmd, dir, log, small);
+                Process p = launch(cmd, dir, log, small, watch);
                 // It listens once it has its device: a moment where there is one.
                 if (listens(p, log, from, SOCKET)) {
                     Log.i(TAG, "the GPU's host is up (" + (turnip ? "Turnip" : "the device's driver")
                             + (small ? ", for the apps alone" : "") + ")");
                     remember(c, home, turnip);
                     List<String> o = options(c, home);
-                    if (small) Collections.addAll(o, "--gpu-not", "backboardd");
+                    if (small) {
+                        Collections.addAll(o, "--gpu-not", "backboardd");
+                        if (!watch) Collections.addAll(o, "--guest-env", "CA_DISABLE_ASYNCHRONOUS=1");
+                    }
                     return o;
                 }
                 boolean ended = end(p);
                 Log.w(TAG, "the GPU's host did not start with " + (turnip ? "Turnip" : "the device's driver"));
                 // One that has not ended may still hold the socket: no other is tried.
                 if (!ended) { stuck = true; break; }
+                if (!turnip && pass == 0 && says(log, from, INT64)) tryApps = true;
             }
             Log.w(TAG, "no GPU's host (files/gpu-host.log): drawing on the CPU");
         } catch (IOException | InterruptedException e) {
@@ -140,15 +150,17 @@ final class Gpu {
         log.delete();
         try {
             boolean watch = Device.current(c) == Device.WATCH;
+            boolean tryApps = watch;
             boolean stuck = false;
-            for (int pass = 0; pass < (watch ? 2 : 1) && !stuck; pass++)
+            for (int pass = 0; pass < (tryApps ? 2 : 1) && !stuck; pass++)
             for (boolean turnip : drivers(c, null)) {
+                if (pass == 1 && !watch && turnip) continue;
                 List<String> cmd = new ArrayList<>();
                 cmd.add(host.getPath());
                 cmd.addAll(driver(c, turnip));
                 Collections.addAll(cmd, "-v", SOCKET + "-probe");
                 long from = log.length();
-                Process p = launch(cmd, dir, log, pass == 1);
+                Process p = launch(cmd, dir, log, pass == 1, watch);
                 boolean up = listens(p, log, from, SOCKET + "-probe");
                 boolean ended = end(p);
                 if (up) {
@@ -156,6 +168,7 @@ final class Gpu {
                     return pass == 1 ? Probe.APPS : Probe.YES;
                 }
                 if (!ended) { stuck = true; break; }
+                if (!turnip && pass == 0 && says(log, from, INT64)) tryApps = true;
             }
             Log.w(TAG, "the GPU's host did not start (files/gpu-probe.log)");
         } catch (IOException | InterruptedException e) {
@@ -236,13 +249,21 @@ final class Gpu {
     }
 
     /** The host started in `dir`, its output added to `log`, its caches (compiled pipelines) under HOME. */
-    private static Process launch(List<String> cmd, File dir, File log, boolean small) throws IOException {
+    private static Process launch(List<String> cmd, File dir, File log, boolean small, boolean watch) throws IOException {
         ProcessBuilder b = new ProcessBuilder(cmd)
                 .directory(dir)
                 .redirectErrorStream(true)
                 .redirectOutput(ProcessBuilder.Redirect.appendTo(log));
         b.environment().put("HOME", dir.getPath());
-        if (small) b.environment().put("M2V_SMALL_FLOOR", "1");
+        if (small) {
+            b.environment().put("M2V_SMALL_FLOOR", watch ? "1" : "phone-apps");
+            if (!watch) {
+                try (OutputStream out = new FileOutputStream(log, true)) {
+                    out.write("gpu-host: trying phone apps-only profile on the system driver\n"
+                            .getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+                }
+            }
+        }
         b.environment().put("TMPDIR", new File(dir, "tmp").getPath());
         return b.start();
     }
