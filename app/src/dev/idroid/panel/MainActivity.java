@@ -371,9 +371,11 @@ public final class MainActivity extends Activity {
                 android.os.SystemClock.sleep(2000);
                 if (!Kernel.ended()) continue;
                 String why = Kernel.why(app);
-                Kernel.report(boot, () -> panel.showFailure(  // unless a later boot took over
-                        Device.current(app).words(app.getString(R.string.status_failed)).toString(),
-                        why != null ? why : app.getString(R.string.status_failed_detail)));
+                Kernel.report(boot, () -> {  // unless a later boot took over
+                    LogShare.keepFailedBoot(app);
+                    panel.showFailure(Device.current(app).words(app.getString(R.string.status_failed)).toString(),
+                            why != null ? why : app.getString(R.string.status_failed_detail));
+                });
                 return;
             }
         }, "boot-watch");

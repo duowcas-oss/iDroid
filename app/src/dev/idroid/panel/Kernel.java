@@ -243,21 +243,28 @@ final class Kernel {
                     }
                 }
                 prefs.edit().remove("cpu").apply();
+                return -1;
             }
-            return -1;
-        }
-        if (!log.isFile() || HomeReady.isSince(c, 0)) return -1;
-        try {
-            String tail = logTail(log, 1024 * 1024);
-            if (!tail.contains("ikernel: pid 1 (/sbin/launchd) exits, status 0x6")
-                    || !uiServicesFailed(tail)) return -1;
-        } catch (IOException e) {
-            Log.w(TAG, "cannot check previous UI service failures", e);
-            return -1;
+            // In .3 this exact preflight error consumed the attempt before any guest test
+            // started. A later ordinary boot may already have replaced the original crash log.
+            if (host.equals(prefs.getString("storageFixHost", "")) || HomeReady.isSince(c, 0)) return -1;
+            File summary = new File(home, "cf-workload.log");
+            if (summary.length() > 256 || !lines(summary).equals(java.util.Arrays.asList(
+                    "Result: comparison unavailable (AccessDeniedException).", "result=inconclusive"))) return -1;
+        } else {
+            if (!log.isFile() || HomeReady.isSince(c, 0)) return -1;
+            try {
+                String tail = logTail(log, 1024 * 1024);
+                if (!tail.contains("ikernel: pid 1 (/sbin/launchd) exits, status 0x6")
+                        || !uiServicesFailed(tail)) return -1;
+            } catch (IOException e) {
+                Log.w(TAG, "cannot check previous UI service failures", e);
+                return -1;
+            }
         }
         // Record the attempt before starting the fixture so an interrupted comparison is
         // not an automatic test loop every time the app is opened.
-        prefs.edit().putString("host", host).remove("cpu").apply();
+        prefs.edit().putString("host", host).putString("storageFixHost", host).remove("cpu").apply();
         int cpu = CfWorkload.compare(c, home, ikernel);
         if (cpu >= 0) prefs.edit().putInt("cpu", cpu).apply();
         return cpu;

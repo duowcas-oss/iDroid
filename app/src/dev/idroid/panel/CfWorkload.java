@@ -10,23 +10,28 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.channels.Channels;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
-import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.Collections;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 /** Compare ordinary guest CF object operations on this particular phone and installed firmware. */
 final class CfWorkload {
-    private static final String GUEST = "/usr/local/libexec/panel920/cfobjects";
+    private static final String GUEST_TMP = "/private/var/tmp/";
     private static final String AFFINITY = "ikernel: host CPU affinity set to ";
-    private static final String TARGET = "ikernel: fatal guest breakpoint (" + GUEST
-            + " pid 100): CoreFoundation+0xc9ac, BRK #0xc470";
     private static final int OUTPUT_LIMIT = 128 * 1024;
     private static final long RUN_MILLIS = 10_000;
     private static final long TOTAL_MILLIS = 32_000;
@@ -43,43 +48,83 @@ final class CfWorkload {
     static synchronized int compare(Context context, File home, String ikernel) {
         if (pendingProcess()) return -2;
         try (BufferedWriter summary = Files.newBufferedWriter(new File(home, "cf-workload.log").toPath(),
-                StandardCharsets.UTF_8)) {
+                StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.WRITE,
+                StandardOpenOption.TRUNCATE_EXISTING, LinkOption.NOFOLLOW_LINKS)) {
+            int selectedCpu = -1;
+            String outcome = "result=inconclusive";
+            String step = "resolve-home";
+            Path fixture = null;
             try {
-                Path root = home.getCanonicalFile().toPath().resolve("root");
-                install(context, root);
-                Path scratch = ownedDirectory(home.getCanonicalFile().toPath(), "cf-workload-scratch");
-                long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(TOTAL_MILLIS);
-                Result baseline = run(ikernel, root, scratch, null, deadline, summary);
-                if (baseline.passed) {
-                    record(summary, "result=default-pass");
-                    return -1;
+                Path privateHome = home.getCanonicalFile().toPath();
+                Path root = privateHome.resolve("root");
+                // fwprep prepares this Data directory for temporary files. The System tree can be read-only.
+                Path dir = privateHome;
+                for (String component : new String[]{"root", "private", "var", "tmp"}) {
+                    step = "validate-" + component;
+                    dir = dir.resolve(component);
+                    if (!Files.readAttributes(dir, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isDirectory())
+                        throw new NotDirectoryException(component);
                 }
-                if (baseline.targetFailure) {
-                    Result first = run(ikernel, root, scratch, "first", deadline, summary);
+                step = "prepare-scratch";
+                Path scratch = ownedDirectory(privateHome, "cf-workload-scratch");
+                String name = "panel920-cfobjects-" + UUID.randomUUID() + ".macho";
+                String guest = GUEST_TMP + name;
+                Path candidate = dir.resolve(name);
+                step = "open-apk-asset";
+                try (InputStream in = context.getAssets().open("diagnostics/cfobjects")) {
+                    // Open exclusively in a single operation. The loader reads the Mach-O as data.
+                    step = "create-fixture";
+                    try (OutputStream out = Channels.newOutputStream(Files.newByteChannel(candidate,
+                            EnumSet.of(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE),
+                            PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"))))) {
+                        fixture = candidate;
+                        step = "copy-fixture";
+                        byte[] block = new byte[8192];
+                        int n;
+                        while ((n = in.read(block)) != -1) out.write(block, 0, n);
+                    }
+                }
+                step = "run-workload";
+                long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(TOTAL_MILLIS);
+                Result baseline = run(ikernel, root, scratch, guest, null, deadline, summary);
+                if (baseline.passed) {
+                    outcome = "result=default-pass";
+                } else if (baseline.targetFailure) {
+                    Result first = run(ikernel, root, scratch, guest, "first", deadline, summary);
                     if (first.passed && first.cpu >= 0) {
-                        Result repeat = run(ikernel, root, scratch, Integer.toString(first.cpu), deadline, summary);
+                        Result repeat = run(ikernel, root, scratch, guest, Integer.toString(first.cpu), deadline, summary);
                         if (repeat.passed && repeat.cpu == first.cpu
-                                && run(ikernel, root, scratch, null, deadline, summary).targetFailure) {
+                                && run(ikernel, root, scratch, guest, null, deadline, summary).targetFailure) {
                             record(summary, "Result: default reproduced twice, CPU " + first.cpu
                                     + " passed twice. Try this CPU for the guest boot.");
-                            record(summary, "result=single-cpu-qualified");
-                            return first.cpu;
+                            outcome = "result=single-cpu-qualified";
+                            selectedCpu = first.cpu;
                         }
                     }
                 }
-                record(summary, "Result: no repeatable improvement established; keep ordinary scheduling.");
-            } catch (IOException | SecurityException e) {
-                record(summary, "Result: comparison unavailable (" + e.getClass().getSimpleName() + ").");
+                if ("result=inconclusive".equals(outcome))
+                    record(summary, "Result: no repeatable improvement established; keep ordinary scheduling.");
+            } catch (IOException | SecurityException | UnsupportedOperationException e) {
+                record(summary, "Result: comparison unavailable; stage=" + step + ", error=" + e.getClass().getSimpleName());
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-                record(summary, "Result: comparison interrupted.");
+                record(summary, "Result: comparison interrupted; stage=" + step);
+            } finally {
+                if (fixture != null) {
+                    try {
+                        Files.deleteIfExists(fixture);
+                    } catch (IOException | SecurityException e) {
+                        record(summary, "stage=remove-fixture, error=" + e.getClass().getSimpleName());
+                    }
+                }
             }
             if (pendingProcess()) {
                 record(summary, "A worker is still exiting; defer boot.");
                 record(summary, "result=inconclusive");
                 return -2;
             }
-            record(summary, "result=inconclusive");
+            record(summary, outcome);
+            return selectedCpu;
         } catch (IOException | SecurityException e) {
             Log.w("iDroid", "Cannot save the CF workload summary", e);
         }
@@ -92,7 +137,7 @@ final class CfWorkload {
         out.flush();
     }
 
-    /** Require actual directories below the trusted app data, including every guest path component. */
+    /** Create or reuse the process working directory, only directly under trusted app data. */
     private static Path ownedDirectory(Path parent, String name) throws IOException {
         Path dir = parent.resolve(name);
         try {
@@ -103,42 +148,18 @@ final class CfWorkload {
         return dir;
     }
 
-    private static void install(Context context, Path root) throws IOException {
-        if (!Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) throw new IOException("Missing guest root");
-        Path dir = root;
-        for (String name : new String[]{"usr", "local", "libexec", "panel920"})
-            dir = ownedDirectory(dir, name);
-
-        Path destination = dir.resolve("cfobjects"), tmp = Files.createTempFile(dir, ".cfobjects-", ".tmp");
-        try {
-            try (InputStream in = context.getAssets().open("diagnostics/cfobjects")) {
-                Files.copy(in, tmp, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            }
-            if (!tmp.toFile().setExecutable(true, true)) throw new IOException("Cannot install executable");
-            // Link only once the file is complete. Never replace an existing guest file.
-            try {
-                Files.createLink(destination, tmp);
-            } catch (FileAlreadyExistsException e) {
-                long size = Files.size(tmp);
-                if (!Files.isRegularFile(destination, LinkOption.NOFOLLOW_LINKS) || size > 1024 * 1024
-                        || Files.size(destination) != size
-                        || !Arrays.equals(Files.readAllBytes(tmp), Files.readAllBytes(destination))) throw e;
-            }
-        } finally {
-            Files.deleteIfExists(tmp);
-        }
-    }
-
     private static final class Result {
         boolean targetFailure;
         boolean passed;
         int cpu = -1;
         String stage = "none";
 
-        void parse(byte[] bytes, int exit) {
+        void parse(byte[] bytes, int exit, String guest) {
+            String target = "ikernel: fatal guest breakpoint (" + guest
+                    + " pid 100): CoreFoundation+0xc9ac, BRK #0xc470";
             boolean matchingLocation = false;
             for (String line : new String(bytes, StandardCharsets.UTF_8).split("\n")) {
-                if (line.equals(TARGET)) matchingLocation = true;
+                if (line.equals(target)) matchingLocation = true;
                 if (line.startsWith(AFFINITY)) {
                     try {
                         cpu = Integer.parseInt(line.substring(AFFINITY.length()));
@@ -190,7 +211,7 @@ final class CfWorkload {
         }
     }
 
-    private static Result run(String ikernel, Path root, Path scratch, String cpu, long deadline,
+    private static Result run(String ikernel, Path root, Path scratch, String guest, String cpu, long deadline,
                               BufferedWriter summary) throws IOException, InterruptedException {
         long timeout = Math.min(RUN_MILLIS, TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime()));
         if (timeout <= 0) throw new IOException("Comparison deadline");
@@ -198,7 +219,7 @@ final class CfWorkload {
         Collections.addAll(command, ikernel, "--root", root.toString(), "--scratch", scratch.toString(),
                 "--panel-port", "0", "-e", "OBJC_DISABLE_PREOPTIMIZED_CACHES=YES");
         if (cpu != null) Collections.addAll(command, "--single-cpu", cpu);
-        command.add(GUEST);
+        command.add(guest);
         String mode = cpu == null ? "default" : "single-cpu " + cpu;
         record(summary, "Starting " + mode);
         Process p = new ProcessBuilder(command).directory(scratch.toFile()).redirectErrorStream(true).start();
@@ -218,7 +239,7 @@ final class CfWorkload {
                 record(summary, mode + ": incomplete output; exit=" + exit);
                 return result;
             }
-            result.parse(capture.output.toByteArray(), exit);
+            result.parse(capture.output.toByteArray(), exit, guest);
             record(summary, mode + ": exit=" + exit + ", last stage=" + result.stage
                     + ", selected CPU=" + result.cpu + ", matching CF failure=" + result.targetFailure);
             return result;

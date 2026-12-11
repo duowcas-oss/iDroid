@@ -12,6 +12,9 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.RandomAccessFile;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.text.SimpleDateFormat;
 import java.util.Arrays;
 import java.util.Date;
@@ -29,13 +32,40 @@ import java.util.zip.ZipOutputStream;
 final class LogShare {
     private static final long LOG_TAIL = 16L << 20, LOGCAT_TAIL = 4L << 20, CRASH_TAIL = 1L << 20;
     private static final int CRASH_REPORTS = 30;
-    private static final String[] LOGS = {"ikernel.log", "cf-workload.log", "gpu-host.log", "gpu-probe.log", "fwprep.log", "fwprep-job.log", "fwprep-registry.log"};
+    private static final String PREVIOUS_FAILURE = "ikernel-previous-failed-boot.log";
+    private static final String[] LOGS = {"ikernel.log", PREVIOUS_FAILURE, "cf-workload.log", "gpu-host.log", "gpu-probe.log", "fwprep.log", "fwprep-job.log", "fwprep-registry.log"};
     private static final String[] SETTINGS = {"ikernel.args", "ikernel.run", "gpu-host.args"};
     private static final String[] CRASH_DIRS = {
         "root/private/var/mobile/Library/Logs/CrashReporter", "root/private/var/root/Library/Logs/CrashReporter",
     };
 
     private LogShare() {}
+
+    /** Called under Kernel.report's generation guard before another boot can replace ikernel.log. */
+    static void keepFailedBoot(Context c) {
+        if (!Kernel.ended() || Device.current(c) != Device.PHONE || HomeReady.isSince(c, 0)) return;
+        File home = Kernel.home(c);
+        if (!Kernel.lines(new File(home, "ikernel.args")).isEmpty()
+                || !Kernel.lines(new File(home, "ikernel.run")).isEmpty()) return;
+        Path tmp = null;
+        try (RandomAccessFile log = new RandomAccessFile(new File(home, "ikernel.log"), "r")) {
+            long length = log.length();
+            if (length == 0) return;
+            byte[] bytes = new byte[(int) Math.min(length, 1L << 20)];
+            log.seek(length - bytes.length);
+            log.readFully(bytes);
+            tmp = Files.createTempFile(home.toPath(), ".failed-boot-", ".tmp");
+            Files.write(tmp, bytes);
+            Files.move(tmp, new File(home, PREVIOUS_FAILURE).toPath(),
+                    StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException | SecurityException e) {
+            android.util.Log.w("iDroid", "Could not keep previous failed boot log", e);
+        } finally {
+            try {
+                if (tmp != null) Files.deleteIfExists(tmp);
+            } catch (IOException | SecurityException ignored) { }
+        }
+    }
 
     /** Writes the archive (on a thread of the caller's: it reads megabytes) and returns it. */
     static File collect(Context c) throws IOException {

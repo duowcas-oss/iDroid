@@ -12,8 +12,8 @@ import tempfile
 import zipfile
 
 PACKAGE = 'dev.matepanel.compat'
-VERSION_CODE = '3'
-VERSION_NAME = '0.5-panel920.3'
+VERSION_CODE = '4'
+VERSION_NAME = '0.5-panel920.4'
 OFFICIAL_HASH = '6e5079828526072a94c3fdef3dc7671f366d9bcd2f9b557ef8b2d9fefd0860c8'
 NATIVE = 'lib/arm64-v8a/'
 CF_OBJECTS_ASSET = 'assets/diagnostics/cfobjects'
@@ -27,6 +27,9 @@ Panel 920 revision 2 retries the recorded libobjc failure with preoptimized
 method caches disabled, and reports the fatal guest breakpoint in its startup error.
 Revision 3 compares a public CoreFoundation workload on the device's normal
 CPU set and a single allowed CPU to qualify a startup scheduling change.
+Revision 4 runs that workload from the guest's writable temporary directory
+and retries the comparison when revision 3 reported an access error.
+Diagnostic exports can include the previous failed boot's kernel log.
 The stock firmware download and installation code is retained from upstream.
 The developer of this fork signed this test package independently of upstream.
 Full license and component notices are in LICENSE and NOTICES.txt.
@@ -179,7 +182,8 @@ def build(args):
             if required not in badge:
                 raise ValueError(f'Invalid APK metadata: {required!r}')
         resources = run(bt / 'aapt2', 'dump', 'resources', args.out, capture_output=True, text=True).stdout
-        for resource in ('string/gpu_check_only', 'string/gpu_phone_apps', 'string/init_breakpoint'):
+        for resource in ('string/gpu_check_only', 'string/gpu_phone_apps', 'string/init_breakpoint',
+                         'string/cf_ui_inconclusive'):
             if resource not in resources:
                 raise ValueError(f'Compatibility resource missing: {resource}')
         # Verify the signed archive against the seed, not just the staging directory.
@@ -199,9 +203,14 @@ def build(args):
                            b'phone-apps', b'gpu-host: trying phone apps-only profile on the system driver',
                            b'OBJC_DISABLE_PREOPTIMIZED_CACHES=YES',
                            b'diagnostics/cfobjects', b'--single-cpu', b'result=single-cpu-qualified',
+                           b'storageFixHost', b'Result: comparison unavailable (AccessDeniedException).',
+                           b'/private/var/tmp/', b'panel920-cfobjects-', b'create-fixture', b'copy-fixture',
+                           b'ikernel-previous-failed-boot.log', b'.failed-boot-',
                            b'ikernel: fatal guest breakpoint (/sbin/launchd pid 1): '):
                 if marker not in code:
                     raise ValueError(f'Expected compatibility code missing from DEX: {marker!r}')
+            if b'/usr/local/libexec/panel920/cfobjects' in code:
+                raise ValueError('DEX still uses the old guest system path for the CoreFoundation workload')
             kernel = final.read(NATIVE + 'libikernel.so')
             for marker in (b'ikernel: fatal guest breakpoint (', b'ikernel: host CPU affinity set to '):
                 if marker not in kernel:
