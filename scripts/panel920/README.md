@@ -1,0 +1,58 @@
+# Panel 920 Android build
+
+Panel 920 is an independent arm64 Android build based on [iDroid v0.5](https://github.com/tiann/iDroid/releases/tag/v0.5), commit `45d4d3555579f8559c50af30fed0b27c101c5cef`. The app uses the package `dev.matepanel.compat`, its own signing certificate and app data directory. The launcher and boot screen use the panel outline mark in this kit. Firmware setup runs from the app on the phone.
+
+## 在 Mate X6 上验证
+
+安装测试 APK 后打开 **Panel 920**。在向导的「图形」页查看检测结果。如果原版固件已占用大部分空间，可在设备检查页选「只检测 GPU，暂不安装固件」。这一步直接打开手机的 Vulkan 驱动，不需要固件。
+
+- 显示「GPU 兼容模式」表示图形进程已经建立连接。支持的应用使用 GPU，系统界面由 CPU 合成。
+- 如果准备启动 iOS，使用 Panel 920 自己的固件向导。它与原版分别保存固件，可以并排安装。
+- 如果检测失败或启动后退出，长按 Panel 920 图标，选「设置」→「分享日志」。`gpu-probe.log` 记录检测，`gpu-host.log` 记录启动时的 GPU 选择，`ikernel.log` 记录来宾系统退出的位置。
+
+## Compatibility tests
+
+With five Vulkan features disabled and the three reported workgroup limits set to 512 on Mesa lavapipe, the standard profile reproduced all eight refusals. The phone apps profile created a Vulkan device and queue, submitted a command buffer, and waited for completion. The modified compiler also translated the project's buffer-backed colored triangle. Both stages passed SPIR-V validation without the Int64 capability. A 32 × 32 offscreen draw and a zero-length buffer test each returned the same image bytes as the full profile.
+
+Shaders or operations that still need an unavailable feature can fail individually. The guest compositor stays on the CPU. A complete iOS boot and physical display output still require a handset test.
+
+## Build
+
+Use the source tree with the compatibility patches applied. The commands below assume the shell's current directory is that source tree. Point `KIT` at the directory containing this README, `compat-build.py` and `BootAnimation.java`. The build uses Python 3, JDK 21, Android SDK platform 36, SDK Build Tools 36.0.0, NDK r29, CMake, Ninja and the Rust nightly pinned in the source tree. Set `ANDROID_HOME`, `ANDROID_NDK` and `JAVA_HOME` to the installed toolchains, and add `$JAVA_HOME/bin` to `PATH`.
+
+Download the upstream v0.5 release APK. Its SHA-256 is `6e5079828526072a94c3fdef3dc7671f366d9bcd2f9b557ef8b2d9fefd0860c8`. Its unmodified guest drivers, helpers, notices and auxiliary Android libraries are reused. The kernel, GPU runtime, compile helper, Java, display JNI library, and display relay come from the patched source tree and this kit. As in the upstream recipe, the kernel retains its debugging symbols and the two GPU binaries are stripped before packaging.
+
+```sh
+export PATH="$JAVA_HOME/bin:$PATH"
+export KIT="$PWD/scripts/panel920"
+scripts/gpu-sources.sh reims-vgpu metal2vulkan
+export RUSTUP_TOOLCHAIN=nightly-2026-11-03
+rustup target add --toolchain "$RUSTUP_TOOLCHAIN" aarch64-linux-android
+scripts/build.sh
+scripts/build-gpu.sh lib
+```
+
+Use an Android signing key under your control. To create a new independent test key, run the following command and follow the password prompt. Keep the keystore private. Supply its password through the environment variable `PANEL920_STOREPASS` for the packaging command. The tool accepts an alternate key alias with `--key-alias`.
+
+```sh
+keytool -genkeypair -keystore panel920.p12 -storetype PKCS12 \
+  -alias panel920 -keyalg RSA -keysize 3072 -validity 3650 \
+  -dname "CN=Panel 920 independent test"
+```
+
+Set `SEED_APK` and `KIT` to the paths described above. Run the following from the patched source directory.
+
+```sh
+python3 "$KIT/compat-build.py" \
+  --repo "$PWD" --official-apk "$SEED_APK" \
+  --kernel build/android/ikernel \
+  --gpu-library build/gpu/dist/lib/libreims_vgpu.so \
+  --compiler build/gpu/dist/bin/reims-vgpu-compile \
+  --android-jar "$ANDROID_HOME/platforms/android-36/android.jar" \
+  --build-tools "$ANDROID_HOME/build-tools/36.0.0" --ndk "$ANDROID_NDK" \
+  --keystore panel920.p12 --out Panel-920-arm64.apk
+```
+
+The command verifies the input APK digest, aligns the new APK and verifies its signatures. It then reopens the signed APK to check its package name, label, architecture, packaged native files, unchanged upstream assets, and DEX compatibility markers. Its final line gives the file's SHA-256. Android requires the same signing identity for in-place updates. The APK distributed for this experiment has its own test certificate.
+
+The Android APK retains upstream's debuggable manifest setting for local diagnostics. A release signature check and a cross-compilation cannot confirm that an individual phone's driver will create the required Vulkan device or boot its firmware.
