@@ -7,7 +7,7 @@ for /f "tokens=2 delims=:" %%A in ('chcp') do set "OLDCP=%%A"
 chcp 65001 >nul
 rem Keep the complete inline Windows PowerShell command below cmd's 8191-character limit.
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -Command ^
-  "$ErrorActionPreference='Stop'; $report='MateX6-CF-result.txt'; $result=1;" ^
+  "$ErrorActionPreference='Stop'; $report='MateX6-CF-v10.txt'; $result=1;" ^
   "function Record($text) { Write-Host $text; Add-Content -LiteralPath $report -Encoding UTF8 -Value $text }" ^
   "function Find-Adb {" ^
   "  $local=@('.\platform-tools\adb.exe','.\adb.exe',($env:LOCALAPPDATA+'\Android\Sdk\platform-tools\adb.exe'));" ^
@@ -36,10 +36,10 @@ rem Keep the complete inline Windows PowerShell command below cmd's 8191-charact
   "  if($code -ne 0){ Record ('未能确认清除临时目录 '+$dir); $script:unclean=$true }" ^
   "}" ^
   "try {" ^
-  "  Set-Content -LiteralPath $report -Encoding UTF8 -Value 'Mate X6 / Panel 920 / CFBundle';" ^
+  "  Set-Content -LiteralPath $report -Encoding UTF8 -Value 'Mate X6 / Panel 920 / CFBundle v10 vs v7';" ^
   "  Record '检查手机上已准备的系统组件，不安装应用，不重置数据。';" ^
   "  $step='请完整解压到独立文件夹，再双击 MateX6-CF.cmd。';" ^
-  "  $files='run-cf.sh','ikernel-cf','cfbundles'; $hash=@{};" ^
+  "  $files='run-cf.sh','ikernel-cf','ikernel-ref','cfbundles'; $hash=@{};" ^
   "  foreach($name in $files){" ^
   "    $hash[$name]=(Get-FileHash -Algorithm SHA256 -LiteralPath $name).Hash;" ^
   "    if($hash[$name] -notmatch '^[0-9a-f]{64}$'){ throw 'hash' }" ^
@@ -73,8 +73,8 @@ rem Keep the complete inline Windows PowerShell command below cmd's 8191-charact
   "      if(($digest -split '\s+')[0] -ne $hash[$name]){ throw 'digest' }" ^
   "    };" ^
   "    $step='无法准备临时测试程序。';" ^
-  "    $null=Checked shell ($asApp+'chmod 700 '+$dir+'/ikernel-cf '+$dir+'/cfbundles');" ^
-  "    Record '三个文件的 SHA-256 已核验。正在测试，请保持连接，可能需要 90 秒。';" ^
+  "    $null=Checked shell ($asApp+'chmod 700 '+$dir+'/ikernel-cf '+$dir+'/ikernel-ref '+$dir+'/cfbundles');" ^
+  "    Record '四个文件的 SHA-256 已核验。正在对照测试，请保持连接，可能需要两分钟。';" ^
   "    $step='组件检查未通过或记录不完整，请保留报告。';" ^
   "    $out=Bridge shell ($asApp+'sh '+$dir+'/run-cf.sh '+$id); $status=$code; $pass=0;" ^
   "    foreach($line in ($out -split '\r?\n')){" ^
@@ -93,9 +93,9 @@ rem Keep the complete inline Windows PowerShell command below cmd's 8191-charact
   "  };" ^
   "  Record '跨线程组件读取检查通过。尚未验证 iOS 主屏。'; if(!$unclean){ $result=0 }" ^
   "} catch { Record $step };" ^
-  "Write-Host '请将本文件夹内的 MateX6-CF-result.txt 发回对话。'; exit $result"
+  "Write-Host '报告已保存在本文件夹内的 MateX6-CF-v10.txt。'; exit $result"
 set "RC=%errorlevel%"
 if defined OLDCP chcp %OLDCP% >nul
 popd
-pause
+if not defined MATEX6_NO_PAUSE pause
 exit /b %RC%

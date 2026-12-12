@@ -167,6 +167,10 @@ uint64_t standalone(bool dyld, uint64_t expected) {
   check(unlink(file) == 0, "remove standalone file");
   if (error || !vm::range_in_guest(image.mh, vm::kPage)) fatal("standalone load failed: %d", error);
   const uint64_t pc = image.mh + (kCode - kImage);
+  uint64_t offset = 0;
+  const char* kind = loader::program_location(pc, &offset);
+  check(kind && !strcmp(kind, dyld ? "dyld" : "main") && offset == kCode - kImage,
+        "relative location in standalone program");
   check(dyld ? image.entry == pc && image.mh > vm::kGuestLo : image.mh == vm::kGuestLo,
         "standalone image address and dyld slide");
   check(inspect(fixture, image.mh) == expected, "same instruction result for standalone image");
@@ -220,6 +224,8 @@ extern "C" int __wrap_main() {
   close(fd);
   const uint64_t main_pc = standalone(false, expected);
   const uint64_t dyld_pc = standalone(true, expected);
+  uint64_t offset;
+  check(!loader::program_location(kBase + kCode, &offset), "cache outside program and dyld");
   auto has_program = [&](uint32_t insn) {
     for (auto pc : {main_pc, dyld_pc}) {
       const auto* site = isa_compat::translated_pacga(pc);
@@ -234,6 +240,8 @@ extern "C" int __wrap_main() {
   if (child == 0) {
     loader::reset_and_map_shared_cache("/");
     check(!isa_compat::core_foundation_pacga_executed(), "exec cleared inherited execution record");
+    check(!loader::program_location(main_pc, &offset) && !loader::program_location(dyld_pc, &offset),
+          "guest exec cleared standalone executable ranges");
     check(has_program(0), "guest exec cleared previous program and dyld sites");
     check(inspect(original) == expected, "child retained cache after guest exec");
     _exit(failures != 0);

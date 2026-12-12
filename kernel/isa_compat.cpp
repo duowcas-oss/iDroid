@@ -269,7 +269,7 @@ bool emulate(ucontext_t* uc) {
     const unsigned rm = (insn >> 16) & 31;
     if (rd != 31) m.regs[rd] = generic_code(rn == 31 ? 0 : m.regs[rn], rm == 31 ? m.sp : m.regs[rm]);
     m.pc += 4;
-    if (site && site->core_foundation) note_core_foundation_pacga();
+    if (site) note_pacga_execution(*site);
     return true;
   }
   if (g_rcpc && (insn & 0x3ffffc00u) == 0x38bfc000u)

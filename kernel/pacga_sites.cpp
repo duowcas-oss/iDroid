@@ -6,6 +6,7 @@
 #include <atomic>
 
 #include "isa_compat.h"
+#include "loader.h"
 #include "log.h"
 #include "vm.h"
 
@@ -14,6 +15,7 @@ namespace {
 
 PacgaSites cache, program;
 std::atomic_flag cf_executed = ATOMIC_FLAG_INIT;
+std::atomic_flag any_executed = ATOMIC_FLAG_INIT;
 
 // Signal path: the tables are immutable throughout execution, including in
 // fork children. No allocations, locks, file reads or access to guest metadata.
@@ -27,6 +29,7 @@ const PacgaSite* find(const PacgaSites& sites, uint64_t pc) {
 
 void reset_pacga_sites(bool keep_cache) {
   cf_executed.clear(std::memory_order_relaxed);
+  any_executed.clear(std::memory_order_relaxed);
   program.clear();
   if (!keep_cache) cache.clear();
 }
@@ -58,8 +61,15 @@ bool core_foundation_pacga_executed() {
 }
 
 // Signal path. Only record a completed instruction, not its PC, inputs or result.
-void note_core_foundation_pacga() {
-  if (!core_foundation_pacga_executed() && !cf_executed.test_and_set(std::memory_order_relaxed))
+void note_pacga_execution(const PacgaSite& site) {
+  if (log_on(Log::kMissing) && !any_executed.test(std::memory_order_relaxed) &&
+      !any_executed.test_and_set(std::memory_order_relaxed)) {
+    uint64_t offset;
+    const char* program = loader::program_location(site.pc, &offset);
+    logf("ikernel: PACGA first execution=%s", program ? program : site.core_foundation ? "CoreFoundation" : "cache");
+  }
+  if (site.core_foundation && !core_foundation_pacga_executed() &&
+      !cf_executed.test_and_set(std::memory_order_relaxed))
     ILOG(kMissing, "ikernel: PACGA CoreFoundation executed");
 }
 

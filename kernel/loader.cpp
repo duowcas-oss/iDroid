@@ -70,6 +70,11 @@ bool g_cache_overflow = false;
 // A cache may separate its read-only Mach header from __TEXT_EXEC. Validate
 // both against immutable file mappings. Only an RX mapping can supply code.
 std::vector<vm::Range> g_headers, g_rx;
+struct ProgramText {
+  uint64_t base = 0;
+  std::vector<vm::Range> segments;
+};
+ProgramText main_text, dyld_text;
 
 bool cache_range(const std::vector<vm::Range>& ranges, uint64_t addr, uint64_t size) {
   for (auto r : ranges)
@@ -622,6 +627,8 @@ const char* shared_cache_dir() {
 }
 
 void map_shared_cache(const char* guest_dir) {
+  main_text = {};
+  dyld_text = {};
   isa_compat::reset_pacga_sites(false);
   g_headers.clear();
   g_rx.clear();
@@ -700,6 +707,8 @@ void map_shared_cache(const char* guest_dir) {
 
 void reset_and_map_shared_cache(const char* guest_dir) {
   if (g_cache_ready && !vm::ro_cache_dirty() && strcmp(guest_dir, g_cache_dir) == 0) {
+    main_text = {};
+    dyld_text = {};
     isa_compat::reset_pacga_sites(true);
     vm::reset_keeping(g_ro_ranges, g_nro_ranges);
     g_nknown = 0;
@@ -793,6 +802,7 @@ static int map_macho(const char* guest_path, uint32_t filetype, Image* out) {
   uint8_t* cmds = static_cast<uint8_t*>(alloca(sizeofcmds));
   if (pread(fd, cmds, sizeofcmds, 32) != static_cast<ssize_t>(sizeofcmds)) { close(fd); return 8; }
   uint64_t mh = 0, entry = 0;
+  ProgramText text;
   isa_compat::PacgaSites pacga;
   const long host_page = sysconf(_SC_PAGESIZE);
   // dyld is linked at 0: slide it to a free range above the executable, as XNU does.
@@ -834,6 +844,7 @@ static int map_macho(const char* guest_path, uint32_t filetype, Image* out) {
           if (r == MAP_FAILED) { close(fd); return darwin::err(errno); }
           if (mapped > filesize) memset(reinterpret_cast<void*>(vmaddr + filesize), 0, mapped - filesize);
           if (initprot & 4) {
+            text.segments.push_back({vmaddr, vmaddr + std::min(filesize, vmsize)});
             rewrite_tpidrro(vmaddr, filesize);
             if (isa_compat::translate_pacga() &&
                 (size > sizeofcmds - off || !translate_segment(c, size, slide, vmaddr, filesize, pacga))) {
@@ -882,6 +893,8 @@ static int map_macho(const char* guest_path, uint32_t filetype, Image* out) {
   }
   close(fd);
   if (!mh) return 8;
+  text.base = mh;
+  (filetype == 7 ? dyld_text : main_text) = std::move(text);
   isa_compat::publish_pacga_sites(std::move(pacga), false);
   out->mh = mh;
   out->entry = entry;
@@ -894,6 +907,19 @@ static int map_macho(const char* guest_path, uint32_t filetype, Image* out) {
 
 int map_executable(const char* guest_path, Image* out) { return map_macho(guest_path, 2, out); }
 int map_dylinker(const char* guest_path, Image* out) { return map_macho(guest_path, 7, out); }
+
+const char* program_location(uint64_t pc, uint64_t* offset) {
+  for (const auto* image : {&main_text, &dyld_text}) {
+    if (!image->base || pc < image->base) continue;
+    for (const auto& range : image->segments) {
+      if (pc >= range.lo && pc < range.hi) {
+        *offset = pc - image->base;
+        return image == &dyld_text ? "dyld" : "main";
+      }
+    }
+  }
+  return nullptr;
+}
 
 uint64_t build_stack(const Image& exe, const char* guest_path, int argc, const char* const* argv,
                      const char* const* envp, uint64_t* stack_lo, uint64_t* stack_hi, uint32_t main_thread_port) {

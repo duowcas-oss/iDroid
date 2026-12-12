@@ -27,7 +27,7 @@ using PacgaSites = std::vector<PacgaSite>;
 void reset_pacga_sites(bool keep_cache);
 void publish_pacga_sites(PacgaSites sites, bool shared_cache);
 const PacgaSite* translated_pacga(uint64_t pc);
-void note_core_foundation_pacga();
+void note_pacga_execution(const PacgaSite& site);
 bool core_foundation_pacga_executed();
 
 }  // namespace idroid::isa_compat

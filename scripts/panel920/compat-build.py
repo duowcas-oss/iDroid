@@ -13,8 +13,8 @@ import tempfile
 import zipfile
 
 PACKAGE = 'dev.matepanel.compat'
-VERSION_CODE = '9'
-VERSION_NAME = '0.5-panel920.9-cfbundle'
+VERSION_CODE = '10'
+VERSION_NAME = '0.5-panel920.10-startup'
 OFFICIAL_HASH = '6e5079828526072a94c3fdef3dc7671f366d9bcd2f9b557ef8b2d9fefd0860c8'
 NATIVE = 'lib/arm64-v8a/'
 CF_OBJECTS_ASSET = 'assets/diagnostics/cfobjects'
@@ -37,6 +37,7 @@ Revision 7 reports the same CPU topology across Mach, sysctl and both commpages.
 An eligible failed affinity-only trial may be retried once with the corrected counts.
 Revision 8 probes thread consistency and selects keyed PACGA emulation on a mismatch.
 Revision 9 covers split cache headers and checks bundle dictionaries across guest threads.
+Revision 10 resolves early guest traps and reports the first software PACGA execution.
 This development build still lacks a guest process container policy provider.
 The stock firmware download and installation code is retained from upstream.
 The developer of this fork signed this test package independently of upstream.
@@ -281,7 +282,8 @@ def build(args):
             for marker in (b'ikernel: fatal guest breakpoint (', b'ikernel: host CPU affinity set to ',
                            b'ikernel: guest CPUs logical=%d physical=%d', b'--try-single-cpu',
                            b'ikernel: PACGA backend=%s', b'ikernel: PACGA cache sites=%zu',
-                           b'ikernel: PACGA CoreFoundation executed'):
+                           b'ikernel: PACGA CoreFoundation executed', b'ikernel: PACGA first execution=%s',
+                           b'  guest frame %d: %s+0x%llx'):
                 if marker not in kernel:
                     raise ValueError(f'Expected kernel feature missing: {marker!r}')
         print(f'{digest(args.out.read_bytes())}  {args.out.name}')

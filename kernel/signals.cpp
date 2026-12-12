@@ -327,16 +327,6 @@ ThreadHost* current_thread() {
   return th->magic == ThreadHost::kMagic ? th : nullptr;
 }
 
-void log_guest_frames(uint64_t fp) {
-  // Frame-pointer walk through guest frames.
-  for (int i = 0; i < 32 && vm::in_guest(fp) && (fp & 7) == 0; ++i) {
-    uint64_t next = reinterpret_cast<uint64_t*>(fp)[0], ret = reinterpret_cast<uint64_t*>(fp)[1];
-    logf("  frame %2d %#llx", i, (unsigned long long)(ret & 0x0000007FFFFFFFFFull));
-    if (next <= fp) break;
-    fp = next;
-  }
-}
-
 namespace {
 
 // Reads guest memory that may not be mapped: false where any of it is not.
@@ -344,6 +334,32 @@ bool read_guest(uint64_t addr, void* out, size_t n) {
   iovec local = {out, n}, remote = {reinterpret_cast<void*>(addr), n};
   return process_vm_readv(static_cast<pid_t>(syscall(SYS_getpid)), &local, 1, &remote, 1, 0) ==
          static_cast<ssize_t>(n);
+}
+
+constexpr int kSummaryFrames = 6;
+struct FrameSummary {
+  uint64_t pc[kSummaryFrames] = {};
+};
+
+void walk_guest_frames(uint64_t fp, FrameSummary* summary) {
+  // A corrupt or unmapped frame must not cause a second fault inside the
+  // signal handler and lose the original breakpoint.
+  for (int i = 0; i < 32 && (fp & 7) == 0; ++i) {
+    uint64_t frame[2];
+    if (!vm::range_in_guest(fp, sizeof frame) || !read_guest(fp, frame, sizeof frame)) break;
+    const uint64_t ret = frame[1] & 0x0000007FFFFFFFFFull;
+    logf("  frame %2d %#llx", i, (unsigned long long)ret);
+    if (summary && i < kSummaryFrames && !(ret & 3) && ret >= 4 && vm::in_guest(ret - 4))
+      summary->pc[i] = ret - 4;  // AArch64 call instruction preceding the saved return PC
+    if (frame[0] <= fp) break;
+    fp = frame[0];
+  }
+}
+
+void report_frame(FrameSummary& frames, int i, const char* name, uint64_t offset) {
+  if (!name || !*name) return;
+  logf("  guest frame %d: %s+0x%llx", i, name, (unsigned long long)offset);
+  frames.pc[i] = 0;
 }
 
 // BRK's immediate distinguishes guest runtime traps that share a signal and address.
@@ -387,7 +403,20 @@ void read_guest_string(uint64_t addr, char* out, size_t cap) {
 // a message, a signature, a backtrace and a second message), where abort(), assertions,
 // the Swift runtime, libdispatch and others put the reason before they stop the process.
 // On a phone the reason is in the crash log; here it is logged with the fault.
-void log_guest_crash_info(uint64_t breakpoint_pc, char* location, size_t capacity) {
+void log_guest_crash_info(uint64_t breakpoint_pc, char* location, size_t capacity,
+                          FrameSummary* frames = nullptr) {
+  uint64_t offset = 0;
+  if (breakpoint_pc) {
+    if (const char* label = loader::program_location(breakpoint_pc, &offset)) {
+      snprintf(location, capacity, "%s+0x%llx", label, (unsigned long long)offset);
+      breakpoint_pc = 0;
+    }
+  }
+  if (frames) {
+    for (int i = 0; i < kSummaryFrames; ++i)
+      if (const char* label = loader::program_location(frames->pc[i], &offset))
+        report_frame(*frames, i, label, offset);
+  }
   const uint64_t base = loader::g_cache.base;
   uint32_t images[2];  // imagesOffset, imagesCount
   if (!base || !read_guest(base + 0x1c0, images, sizeof images) || images[1] > 20000) return;
@@ -408,14 +437,26 @@ void log_guest_crash_info(uint64_t breakpoint_pc, char* location, size_t capacit
       if (len < 8 || len > size - at) break;
       if (cmd == 0x1b && len == 24) uuid = cmds + at + 8;  // LC_UUID
       if (cmd == 0x19 && len >= 72) {  // LC_SEGMENT_64, its sections after 72 bytes, 80 each
-        if (breakpoint_pc) {
+        if (breakpoint_pc || frames) {
           uint64_t vmaddr, vmsize;
           uint32_t initprot;
           memcpy(&vmaddr, cmds + at + 24, sizeof vmaddr);
           memcpy(&vmsize, cmds + at + 32, sizeof vmsize);
           memcpy(&initprot, cmds + at + 60, sizeof initprot);
-          if ((initprot & PROT_EXEC) && breakpoint_pc >= vmaddr && breakpoint_pc - vmaddr < vmsize)
-            contains_breakpoint = true;
+          if (initprot & PROT_EXEC) {
+            if (breakpoint_pc && breakpoint_pc >= vmaddr && breakpoint_pc - vmaddr < vmsize)
+              contains_breakpoint = true;
+            if (frames) {
+              for (int f = 0; f < kSummaryFrames; ++f) {
+                const uint64_t pc = frames->pc[f];
+                if (!pc || pc < info.address || pc < vmaddr || pc - vmaddr >= vmsize) continue;
+                char path[512];
+                read_guest_string(base + info.path_offset, path, sizeof path);
+                const char* name = strrchr(path, '/');
+                report_frame(*frames, f, name ? name + 1 : path, pc - info.address);
+              }
+            }
+          }
         }
         uint32_t nsects;
         memcpy(&nsects, cmds + at + 64, 4);
@@ -462,6 +503,8 @@ void log_guest_crash_info(uint64_t breakpoint_pc, char* location, size_t capacit
 }
 
 }  // namespace
+
+void log_guest_frames(uint64_t fp) { walk_guest_frames(fp, nullptr); }
 
 void log_crash_messages() { log_guest_crash_info(0, nullptr, 0); }
 
@@ -540,7 +583,9 @@ void crash_report(int sig, siginfo_t* si, ucontext_t* uc, const char* why) {
          (unsigned long long)m.regs[i], i + 1, (unsigned long long)m.regs[i + 1], i + 2,
          (unsigned long long)(i + 2 < 31 ? m.regs[i + 2] : 0), i + 3,
          (unsigned long long)(i + 3 < 31 ? m.regs[i + 3] : 0));
-  log_guest_frames(m.regs[29]);
+  FrameSummary frames;
+  FrameSummary* summary = sig == SIGTRAP && log_on(Log::kMissing) ? &frames : nullptr;
+  walk_guest_frames(m.regs[29], summary);
   if (sig == SIGTRAP) {
     int immediate = breakpoint_immediate(m.pc);
     char location[160], detail[32] = {};
@@ -549,7 +594,7 @@ void crash_report(int sig, siginfo_t* si, ucontext_t* uc, const char* why) {
       snprintf(detail, sizeof detail, ", BRK #0x%x", static_cast<unsigned>(immediate));
       log_host_pauth_state();
     }
-    log_guest_crash_info(m.pc, location, sizeof location);
+    log_guest_crash_info(m.pc, location, sizeof location, summary);
     logf("ikernel: fatal guest breakpoint (%s pid %d): %s%s", g_exe_path, proc::self_pid(), location, detail);
   } else {
     log_crash_messages();

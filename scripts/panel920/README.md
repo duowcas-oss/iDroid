@@ -4,7 +4,7 @@ Panel 920 is an independent arm64 Android build based on [iDroid v0.5](https://g
 
 ## 在 Mate X6 上验证
 
-**第 9 版为开发构建。** ICL-AL20 上的第二版 USB 测试发现，即使限定一个 CPU，同一条 PACGA 指令对相同输入的计算结果也会因线程而异。软件实现通过了默认和单核两种调度下的线程、父子进程、输入变化和格式检查。默认调度那次访问了 8 个允许核心中的 7 个。这些结果尚不能确定 CoreFoundation 崩溃的原因。
+**第 10 版为开发构建。** ICL-AL20 上的第二版 USB 测试发现，即使限定一个 CPU，同一条 PACGA 指令对相同输入的计算结果也会因线程而异。软件实现通过了默认和单核两种调度下的线程、父子进程、输入变化和格式检查。默认调度那次访问了 8 个允许核心中的 7 个。这些结果尚不能确定 CoreFoundation 崩溃的原因。
 
 第 9 版分别验证共享缓存中的只读文件头和可执行代码映射，支持两者分开的布局。加载器仍然只翻译符合条件的只读可执行区中的纯指令节。应用内原有的对象测试完成后，会继续验证三组系统组件信息在不同线程中是否一致。
 
@@ -16,9 +16,13 @@ ARM64 虚拟机验证了处理器接口。尚无 Mate X6 进入主屏的结果�
 
 ### USB 检查
 
-**第 9 版组件测试**。请保留现有应用和固件，解压后双击 `MateX6-CF.cmd`。脚本通过已授权的 USB 调试连接，在可调试版 Panel 920 的独立临时目录中运行新内核。在固件的数据卷建立唯一的临时测试文件，测试结束后清理。测试期间请勿打开应用。脚本不运行系统桌面，不替换应用、固件或原有日志。若可以访问且核对已安装的第 4 版内核，额外使用它运行相同测试作为对照。
+第 9 版在 ICL-AL20 加载了 CoreFoundation 的 101 个 PACGA 指令位置，但尚未观察到执行就出现了另一个断点。旧版对照在工作线程读取组件信息时复现了原来的断点。两次运行的退出码都是 133。新版还记录了三次缺少策略评估器的 Sandbox 查询，尚无证据能确认查询失败引发了断点。
 
-报告 `MateX6-CF-result.txt` 中，`new` 和 `installed4` 分别表示本次内核和可选的对照。新测试从主线程向工作线程传递 CoreFoundation 的组件对象和信息字典，再把 Foundation 与 SpringBoard 的对象和字典传回主线程。每组检查重复 16 次。只有三个组件的标识均正确、八个阶段按序完成、退出码为零且成功确认计算后端，才报告组件测试通过。以 `coverage=software-executed` 确认在 CoreFoundation 中实际完成过软件计算。`loaded-only` 仅确认已找到指令。`unobserved` 表示证据不足。`issue=container-query` 表示容器查询失败。如果还没有 `CFBUNDLE START`，测试尚未进入主函数。
+第 10 版记录最先完成软件 PACGA 的模块类别。断点诊断还会识别独立加载的 dyld 和主程序，并在可用时记录六个栈帧内的调用位置。报告只接受预设模块名和镜像内偏移，找不到模块名时保留可核对的断点编号。不会转发原始寄存器、内存地址或任意崩溃文本。只在本次子进程中设置 `MATEX6_NO_PAUSE=1` 可让本地 Windows 会话自动读取结果。
+
+**第 10 版组件测试**。请保留现有应用和固件，解压后双击 `MateX6-CF.cmd`。脚本通过已授权的 USB 调试连接，在可调试版 Panel 920 的独立临时目录中运行新内核。在固件的数据卷建立唯一的临时测试文件，测试结束后清理。测试期间请勿打开应用。脚本不运行系统桌面，不替换应用、固件或原有日志。新版和采用相同权限策略、尚未引入 PACGA 适配的第 7 版各运行一次。第 7 版是对照，测试结果不替代新版结果。
+
+报告 `MateX6-CF-v10.txt` 中，`new` 和 `reference7` 分别表示本次内核和对照。新测试从主线程向工作线程传递 CoreFoundation 的组件对象和信息字典，再把 Foundation 与 SpringBoard 的对象和字典传回主线程。每组检查重复 16 次。只有三个组件的标识均正确、八个阶段按序完成、退出码为零且成功确认计算后端，才报告组件测试通过。以 `coverage=software-executed` 确认在 CoreFoundation 中实际完成过软件计算。`loaded-only` 仅确认已找到指令。`unobserved` 表示证据不足。`issue=container-query` 表示容器查询失败。如果还没有 `CFBUNDLE START`，测试尚未进入主函数。
 
 **此前的处理器测试**。如果第二版 USB 测试已完成，无需重复。
 
@@ -101,7 +105,11 @@ cmake --build build/android --target cputest pacgacachetest
 python3 scripts/panel920/phone/package.py build/android/cputest build/android/MateX6-USB-CPU-v2.zip
 python3 tests/host/matex6-cf.py
 scripts/panel920/build-cfobjects.sh build/guest/cfbundles bundles
-python3 scripts/panel920/phone/package-cf.py build/android/ikernel build/guest/cfbundles build/android/MateX6-CoreFoundation.zip
+ref=fcbd715e01a7a2445318d3122aed125b472a8437
+mkdir -p build/reference7
+git archive "$ref" kernel CMakeLists.txt tests/host scripts/build.sh | tar -xC build/reference7
+(cd build/reference7 && scripts/build.sh)
+python3 scripts/panel920/phone/package-cf.py build/android/ikernel build/guest/cfbundles build/android/MateX6-Startup-v10.zip --reference build/reference7/build/android/ikernel
 ```
 
 The Java checks exercise the production boot planner with stubbed Android services and crash classification. The static ARM64 test links the production kernel and uses its BSD dispatch, Mach host service and commpages without loading firmware. In an ARM64 Linux test VM run `./cputest` and `./cputest first`. On a four-thread VM with two threads per core, also try `taskset -c 0,1 ./cputest` and `taskset -c 1,3 ./cputest`. When those siblings are paired 0–1 and 2–3, expect 2/1 and 2/2 logical/physical CPUs respectively. `taskset -c 1,3 ./cputest 0` should exit 2 without selecting another CPU.
@@ -109,3 +117,6 @@ The Java checks exercise the production boot planner with stubbed Android servic
 On a coherent ARM64 test VM, `./cputest --simulate-mismatch` exercises the translated path, including an actual guest instruction fault and the production decoder. This option exists only in the test executable. `TMPDIR=/tmp ./pacgacachetest` checks the synthetic shared cache, main executable and relocated dynamic linker, rejection of unregistered sites, preservation of file contents and the lifetime of per-image metadata across fork and exec. Use a writable temporary directory that permits executable private mappings.
 
 The translation pass covers pure `__text` sections mapped by the initial Mach-O and cache loaders. It does not cover JIT code, private libraries mapped later with mmap or the self-measuring corecrypto image. Those paths may still observe native results. No guest comparison, abort or signature policy is suppressed. The tests do not constitute a firmware boot.
+
+
+To check early crash diagnostics without firmware, use `python3 tests/host/matex6-trap.py /tmp/mx6-test-root` to create a new disposable directory. In an isolated arm64 Linux test VM with that directory present, execute `./ikernel --root /tmp/mx6-test-root --scratch /tmp --panel-port 0 --log missing /fixture`. The synthetic dynamic linker intentionally raises SIGTRAP. Expect signal 5, a frame at `dyld+0x400` and a breakpoint at `dyld+0x40c, BRK #0x123`. These offsets belong to this test fixture only.

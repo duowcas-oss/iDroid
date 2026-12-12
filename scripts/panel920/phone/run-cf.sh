@@ -17,11 +17,11 @@ guest="/private/var/tmp/mx6cf-$id.macho"
 for dir in "$home/files" "$work" "$root" "$root/private" "$root/private/var" "$root/private/var/tmp"; do
     [ -d "$dir" ] && [ ! -L "$dir" ] || fail directory
 done
-for file in "$work/ikernel-cf" "$work/cfbundles" "$root/sbin/launchd" \
+for file in "$work/ikernel-cf" "$work/ikernel-ref" "$work/cfbundles" "$root/sbin/launchd" \
             "$root/System/Library/CoreServices/SystemVersion.plist"; do
     [ -f "$file" ] && [ -r "$file" ] || fail files
 done
-[ -x "$work/ikernel-cf" ] || fail permissions
+[ -x "$work/ikernel-cf" ] && [ -x "$work/ikernel-ref" ] || fail permissions
 command -v timeout >/dev/null || fail timeout-command
 scratch="$work/scratch"
 mkdir "$scratch" || fail scratch
@@ -53,6 +53,40 @@ CFBUNDLE CREATE SpringBoard
 CFBUNDLE READ Foundation
 CFBUNDLE READ SpringBoard
 CFBUNDLE PASS'
+
+# Only return a known image name and a bounded image-relative offset. The
+# kernel can log a raw PC instead. Never forward it, stack words, the command
+# path, annotations, or arbitrary filenames from a crash record.
+fault_markers() {
+    systems='system_(asl|blocks|c|configuration|containermanager|coreservices|darwin|dnssd|featureflags|info|kernel|m|malloc|notify|platform|pthread|sandbox|secinit|symptoms|trace)'
+    libs="($systems|System[.]B|BlocksRuntime|MobileGestalt|c[+][+]([.]1|abi)|compiler_rt|corecrypto|dispatch|dyld|icucore[.]A|launch|mis|network|objc[.]A|os_trace|quarantine|sandbox([.]1)?|swiftCore|unwind|xpc)"
+    module="(main|dyld|CFNetwork|CoreFoundation|CoreServices|Foundation|Security|UIKitCore|lib$libs[.]dylib)"
+    site="$module[+]0x[0-9a-f]{1,8}"
+    # Restrict the fault to this exact fixture. The guest path is generated
+    # locally and only the nonce varies between invocations.
+    prefix="ikernel: fatal guest breakpoint ($guest pid 100): "
+    grep -aF "$prefix" "$trace" | head -n 1 | while IFS= read -r line; do
+        case "$line" in "$prefix"*) ;; *) continue ;; esac
+        detail=${line#"$prefix"}
+        brk=unavailable
+        case "$detail" in
+            *", BRK #"*)
+                value=${detail##*", BRK #"}
+                if printf '%s\n' "$value" | grep -Eq '^0x[0-9a-f]{1,4}$'; then brk=$value; fi
+                detail=${detail%%", BRK #"*} ;;
+        esac
+        if ! printf '%s\n' "$detail" | grep -Eq "^$site$"; then detail=unresolved; fi
+        echo "MX6CF $label breakpoint=$detail brk=$brk"
+    done
+    # Legacy unlabelled frames contain raw addresses only. Accept the new
+    # normalized frame format, preserving its index even if other frames lack names.
+    grep -aE "^  guest frame [0-5]: $site$" "$trace" | head -n 6 |
+        while IFS= read -r line; do
+            frame=${line#"  guest frame "}
+            echo "MX6CF $label frame=${frame%%:*} site=${frame#*: }"
+        done
+}
+
 trial() {
     label=$1
     binary=$2
@@ -68,8 +102,19 @@ trial() {
     result=$?
     echo "MX6CF $label exit=$result"
     # Only allow literal stages, enumerated states and decimal counts.
-    grep -aE '^(ikernel: PACGA (probe status=(absent|coherent|mismatch|unavailable) format=(ok|mismatch|untested) repeat=(ok|mismatch|untested) cross_thread=(ok|mismatch|untested)|backend=(software|native)|cache sites=[0-9]+|CoreFoundation (images=[0-9]+ sites=[0-9]+|executed))|guest policy evaluator unavailable: (AMFI|Sandbox) call [0-9]+|CFBUNDLE (START|PASS|(CREATE|READ) (CoreFoundation|Foundation|SpringBoard)))$' "$trace" \
-        | head -n 40 | while IFS= read -r line; do echo "MX6CF $label $line"; done
+    probe='probe status=(absent|coherent|mismatch|unavailable) format=(ok|mismatch|untested) repeat=(ok|mismatch|untested) cross_thread=(ok|mismatch|untested)'
+    pac="ikernel: PACGA ($probe|backend=(software|native)|first execution=(cache|dyld|main|CoreFoundation)|cache sites=[0-9]{1,10}|CoreFoundation (images=[0-9]{1,10} sites=[0-9]{1,10}|executed))"
+    policy='guest policy evaluator unavailable: (AMFI|Sandbox) call [0-9]{1,10}'
+    steps='CFBUNDLE (START|PASS|(CREATE|READ) (CoreFoundation|Foundation|SpringBoard))'
+    policies=0
+    grep -aE "^($pac|$policy|$steps)$" "$trace" | while IFS= read -r line; do
+        # Preserve order while preventing repeated messages from displacing guest stages.
+        case "$line" in
+            "guest policy "*) policies=$((policies + 1)); [ "$policies" -le 8 ] || continue ;;
+        esac
+        echo "MX6CF $label $line"
+    done | head -n 40
+    fault_markers
     if [ "$label" = new ]; then
         coverage=unobserved
         if grep -aFxq 'ikernel: PACGA backend=native' "$trace"; then
@@ -121,21 +166,9 @@ trial() {
 }
 ok=0
 trial new "$work/ikernel-cf" 60 && ok=1
-# The optional control uses only the already-installed revision 4 executable.
-# Some Android profiles cannot resolve the package path from run-as.
-apk=$(timeout 3 pm path dev.matepanel.compat 2>/dev/null | head -n 1)
-old=
-case "$apk" in
-    package:/data/app/*/base.apk)
-        base=${apk#package:}
-        old=${base%/base.apk}/lib/arm64/libikernel.so ;;
-esac
-if [ -n "$old" ] && [ -x "$old" ] &&
-    [ "$(sha256sum "$old" | cut -c 1-64)" = 8a435a0e289b9f40bf085bbba17cc57a184f5235bfef1bcfc259eb7103686e05 ]; then
-    trial installed4 "$old" 25 || :
-else
-    echo 'MX6CF installed4 control=unavailable'
-fi
+# The reference predates the PACGA changes and uses the same guest policy.
+# Always record it separately. The primary result describes only the new kernel.
+trial reference7 "$work/ikernel-ref" 35 || :
 trap - EXIT
 cleanup || fail cleanup
 [ "$ok" = 1 ] || exit 1
