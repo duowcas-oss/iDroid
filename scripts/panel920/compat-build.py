@@ -13,8 +13,8 @@ import tempfile
 import zipfile
 
 PACKAGE = 'dev.matepanel.compat'
-VERSION_CODE = '7'
-VERSION_NAME = '0.5-panel920.7-cpu'
+VERSION_CODE = '8'
+VERSION_NAME = '0.5-panel920.8-pacga'
 OFFICIAL_HASH = '6e5079828526072a94c3fdef3dc7671f366d9bcd2f9b557ef8b2d9fefd0860c8'
 NATIVE = 'lib/arm64-v8a/'
 CF_OBJECTS_ASSET = 'assets/diagnostics/cfobjects'
@@ -35,6 +35,7 @@ Revision 5 can try a full iOS boot on one allowed CPU after the identified
 Mate X6 startup failure, and checks the guest's Home Screen result.
 Revision 7 reports the same CPU topology across Mach, sysctl and both commpages.
 An eligible failed affinity-only trial may be retried once with the corrected counts.
+Revision 8 probes thread consistency and selects keyed PACGA emulation on a mismatch.
 This development build still lacks a guest process container policy provider.
 The stock firmware download and installation code is retained from upstream.
 The developer of this fork signed this test package independently of upstream.
@@ -265,6 +266,7 @@ def build(args):
                            b'ikernel-previous-failed-boot.log', b'.failed-boot-',
                            b'ICL-AL20', b'mate-x6-system-boot', b'panel920: Mate X6 whole-system CPU trial ',
                            b'topologyVersion', b'ikernel: guest CPUs logical=1 physical=1',
+                           b'--try-single-cpu', b'ikernel: PACGA backend=software',
                            b'ikernel: fatal guest breakpoint (/sbin/launchd pid 1): '):
                 if marker not in code:
                     raise ValueError(f'Expected compatibility code missing from DEX: {marker!r}')
@@ -272,7 +274,8 @@ def build(args):
                 raise ValueError('DEX still uses the old guest system path for the CoreFoundation workload')
             kernel = final.read(NATIVE + 'libikernel.so')
             for marker in (b'ikernel: fatal guest breakpoint (', b'ikernel: host CPU affinity set to ',
-                           b'ikernel: guest CPUs logical=%d physical=%d'):
+                           b'ikernel: guest CPUs logical=%d physical=%d', b'--try-single-cpu',
+                           b'ikernel: PACGA backend=%s', b'ikernel: PACGA cache sites=%zu'):
                 if marker not in kernel:
                     raise ValueError(f'Expected kernel feature missing: {marker!r}')
         print(f'{digest(args.out.read_bytes())}  {args.out.name}')

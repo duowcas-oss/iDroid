@@ -105,7 +105,8 @@ final class Kernel {
         if (trial != null && HomeReady.isSince(c, 0)) trial = null;  // do not validate against a stale marker
         java.util.List<String> cmd = new java.util.ArrayList<>();
         cmd.add(ikernel);
-        if (trial != null) java.util.Collections.addAll(cmd, "--single-cpu", trial.cpu);
+        if (trial != null && trial.cpu.equals("first")) cmd.add("--try-single-cpu");
+        else if (trial != null) java.util.Collections.addAll(cmd, "--single-cpu", trial.cpu);
         else if (cpu >= 0) java.util.Collections.addAll(cmd, "--single-cpu", Integer.toString(cpu));
         cmd.add("--root");
         cmd.add(new File(home, "root").getPath());
@@ -320,8 +321,14 @@ final class Kernel {
                 // The system's own end is launchd's: a daemon that aborted and was started again
                 // before it says nothing of why this boot stopped.
                 if (line.equals("ikernel: pid 1 (/sbin/launchd) exits, status 0x6")) {
+                    for (String detail : lines) {
+                        if (detail.startsWith("ikernel: abort_with_payload (pid 1 /sbin/launchd)")
+                                && detail.contains("sandbox_get_container_expected() failed"))
+                            return c.getString(R.string.container_policy_failed);
+                    }
                     File results = new File(home(c), "cf-workload.log");
                     if (results.isFile() && uiServicesFailed(logTail(log, 1024 * 1024))) {
+                        if (MateX6Boot.usedSoftwarePacga(log)) return c.getString(R.string.cf_pacga_failed);
                         if (!HomeReady.isSince(c, 0) && MateX6Boot.isTrialLog(log)) return c.getString(R.string.cf_system_trial);
                         java.util.List<String> outcomes = lines(results);
                         if (outcomes.contains("result=single-cpu-qualified")) return c.getString(R.string.cf_ui_trial);

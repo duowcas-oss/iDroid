@@ -15,12 +15,14 @@
 #include <cstring>
 
 #include "log.h"
+#include "pacga_sites.h"
 #include "vm.h"
 
 namespace idroid::isa_compat {
 namespace {
 
 bool g_jscvt, g_address_pac, g_generic_pac, g_rcpc;
+bool g_translate_pacga;
 std::array<uint64_t, 2> g_generic_key;
 
 fpsimd_context* fp_context(mcontext_t& m) {
@@ -199,14 +201,22 @@ bool ldapr(mcontext_t& m, uint32_t insn) {
 
 }  // namespace
 
-void init() {
+bool translate_pacga() { return g_translate_pacga; }
+
+void init(PacgaStatus status) {
   const unsigned long hwcap = getauxval(AT_HWCAP);
   g_jscvt = !(hwcap & HWCAP_JSCVT);
   g_address_pac = !(hwcap & HWCAP_PACA);
-  g_generic_pac = !(hwcap & HWCAP_PACG);
+  // With no PACG the instruction traps on its own. With a broken PACG it
+  // executes, so the loader must dispatch those sites to the same keyed ISA
+  // implementation. Never mix results within a translated instruction site.
+  if (status == PacgaStatus::kUnavailable) fatal("cannot complete the PACGA consistency probe");
+  g_translate_pacga = status == PacgaStatus::kMismatch;
+  g_generic_pac = g_translate_pacga || !(hwcap & HWCAP_PACG);
   g_rcpc = !(hwcap & HWCAP_LRCPC);
   if (g_generic_pac && getrandom(g_generic_key.data(), sizeof g_generic_key, 0) != sizeof g_generic_key)
     fatal("cannot initialize software PACGA key");
+  logf("ikernel: PACGA backend=%s", g_generic_pac ? "software" : "native");
   if (g_jscvt || g_address_pac || g_generic_pac || g_rcpc)
     ILOG(kLoad, "software ARM64 instructions:%s%s%s%s", g_jscvt ? " JSCVT" : "",
          g_address_pac ? " address PAuth" : "", g_generic_pac ? " PACGA" : "", g_rcpc ? " RCpc" : "");
@@ -245,7 +255,13 @@ bool emulate(ucontext_t* uc) {
   if (!g_jscvt && !g_address_pac && !g_generic_pac && !g_rcpc) return false;
   if (g_jscvt && (insn & 0xfffffc00u) == 0x1e7e0000u)
     return jscvt(m, insn);
-  if (g_generic_pac && (insn & 0xffe0fc00u) == 0x9ac03000u) {
+  if (g_translate_pacga && insn == kPacgaUdf) {
+    insn = original_pacga(m.pc);
+    if (!insn) return false;
+  } else if (g_translate_pacga && is_pacga(insn)) {
+    return false;
+  }
+  if (g_generic_pac && is_pacga(insn)) {
     const unsigned rd = insn & 31;
     const unsigned rn = (insn >> 5) & 31;
     const unsigned rm = (insn >> 16) & 31;

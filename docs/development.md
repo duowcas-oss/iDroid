@@ -98,6 +98,7 @@ Options accepted by `ikernel` (via `scripts/boot.sh [options]`, `scripts/run.sh`
 | `--poke ADDR=INSN` | Patch a 32-bit instruction at a guest address |
 | `--panel-port N` | TCP port for the panel link (`0` disables it) |
 | `--scratch DIR` | Separate directory for this run's shared arena, allowing a guest run beside a booted system on the same root |
+| `--try-single-cpu` | First scheduling trial started by the Mate X6 panel. Probe PACGA once. On inconsistent results retain the current mask and select keyed emulation. Otherwise select the first allowed CPU. Mutually exclusive with `--single-cpu`. |
 | `--single-cpu N`, `--single-cpu first` | Restrict this ikernel run to an allowed Linux CPU for a scheduling comparison. Guest threads and processes inherit the affinity. `first` selects the lowest CPU in the current allowed mask. The startup log reports the selected CPU and the guest topology. Both commpages, Mach and sysctl use one logical and one physical CPU in this mode. |
 | `--gpu SOCKET`, `--gpu-not PROG`, `--gpu-record FILE` | Hardware rendering ([gpu/README.md](../gpu/README.md)): GPU host socket; programs excluded from GPU; replay device answers from a record with no host |
 | `--refresh HZ` | Panel refresh rate (default `60`): caps Core Animation's display beat and requests that refresh rate from Android |

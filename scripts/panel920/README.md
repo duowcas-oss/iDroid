@@ -4,15 +4,19 @@ Panel 920 is an independent arm64 Android build based on [iDroid v0.5](https://g
 
 ## 在 Mate X6 上验证
 
-**第 7 版为开发构建。** 运行时会在启动时读取允许的 CPU 集合，按能完整核对的同核线程列表统计物理核心。读不到列表时，每个逻辑处理器各算一个物理核。单核试验会先验证绑定结果，再让两张 commpage、Mach 和 sysctl 同时报告一个逻辑处理器和一个物理核。只验证过绑定的旧版试验若有匹配的桌面失败记录，允许在新版再试一次。新版仅在主屏就绪、启动标识吻合、绑定和单核报告都正确时沿用该核心。
+**第 8 版为开发构建。** 第一版 USB 测试在 ICL-AL20 默认和单核两种调度下都报告了进程内 PACGA 计算不一致。单核那次已访问唯一允许的核心。这是排查 CoreFoundation 故障的线索，尚不能确定因果关系。
+
+第 8 版用同一处指令在主线程和两个工作线程上重复计算，分别检查输出格式、重复性和跨线程一致性。发现不一致后，自动试验保留正常调度，加载器将支持的来宾 PACGA 指令交给已有的带密钥软件实现。原有比较和错误处理仍会执行。启动时能力正常的处理器继续使用原生指令。显式指定的单核选项不受自动选择影响。
+
+第 7 版开始，启动时会读取允许的 CPU 集合，按能完整核对的同核线程列表统计物理核心。读不到列表时，每个逻辑处理器各算一个物理核。单核试验会先验证绑定结果，再让两张 commpage、Mach 和 sysctl 同时报告一个逻辑处理器和一个物理核。只验证过绑定的旧版试验若有匹配的桌面失败记录，允许在新版再试一次。新版仅在主屏就绪、启动标识吻合、绑定和单核报告都正确时沿用该核心。
 
 ARM64 虚拟机验证了处理器接口。尚无 Mate X6 进入主屏的结果。本分支还缺少 iOS 进程容器策略查询的实现。24B156 的[软件模拟参考测试](softvm/README.md)在这一步退出，并未进入桌面。原生模式共用这部分内核代码。请保留旧版数据，只有同签名的 APK 才能直接更新。卸载或清除数据会删除已准备的固件。
 
 ### USB 检查
 
-在已开启 USB 调试并授权的 Windows 电脑上，完整解压测试包，双击 `MateX6-check.cmd`。仅支持单台华为 ICL-AL20。脚本优先使用本地 ADB，找不到时从 Google 下载并核对平台工具。检查会在手机的临时目录运行 `cputest`，完成后清除测试程序。报告 `MateX6-result.txt` 保存在电脑本地，不会自动上传。
+在已开启 USB 调试并授权的 Windows 电脑上，完整解压测试包，双击 `MateX6-check.cmd`。仅支持单台华为 ICL-AL20。脚本优先使用本地 ADB，找不到时从 Google 下载并核对平台工具。检查会在手机的临时目录运行 `cputest-v2`，完成后清除测试程序。报告 `MateX6-result-v2.txt` 保存在电脑本地，不会自动上传。
 
-测试会分别在允许的 CPU 集合和其中一个 CPU 上检查内核接口，比较各 CPU 的时钟频率寄存器，并在支持 PACGA 时检查同一进程中固定输入的计算结果是否一致。报告仅保留检查结果、版本和指定的故障标记。ADB shell 和应用可用的 CPU 集合可能不同。即使通过，也还需在实际应用中验证系统启动。
+测试在默认调度和单核模式下各运行一次。`probe` 给出原生指令的结果，`backend` 记录本次选择。`guest PACGA` 在来宾虚拟内存中运行自建的三条指令，检查多线程、子进程、输入变化和输出格式。若硬件不一致、`backend=software` 且四项都是 `ok`，说明这个测试中的软件计算生效了。若 `tested` 小于 `allowed`，仍有部分核心未测到。报告仅保留检查结果、版本和指定的故障标记。ADB shell 和应用可用的 CPU 集合可能不同。即使通过，也还需在实际应用中验证系统启动。
 
 ### 历史版本与真机现象
 
@@ -85,8 +89,12 @@ With the JDK and NDK set up as above, run the following in the repository root.
 ```sh
 tests/host/matex6-boot.sh
 scripts/build.sh
-cmake --build build/android --target cputest
-python3 scripts/panel920/phone/package.py build/android/cputest build/android/MateX6-USB-CPU.zip
+cmake --build build/android --target cputest pacgacachetest
+python3 scripts/panel920/phone/package.py build/android/cputest build/android/MateX6-USB-CPU-v2.zip
 ```
 
 The Java checks exercise the production boot planner with stubbed Android services and crash classification. The static ARM64 test links the production kernel and uses its BSD dispatch, Mach host service and commpages without loading firmware. In an ARM64 Linux test VM run `./cputest` and `./cputest first`. On a four-thread VM with two threads per core, also try `taskset -c 0,1 ./cputest` and `taskset -c 1,3 ./cputest`. When those siblings are paired 0–1 and 2–3, expect 2/1 and 2/2 logical/physical CPUs respectively. `taskset -c 1,3 ./cputest 0` should exit 2 without selecting another CPU.
+
+On a coherent ARM64 test VM, `./cputest --simulate-mismatch` exercises the translated path, including an actual guest instruction fault and the production decoder. This option exists only in the test executable. `TMPDIR=/tmp ./pacgacachetest` checks the synthetic shared cache, main executable and relocated dynamic linker, rejection of unregistered sites, preservation of file contents and the lifetime of per-image metadata across fork and exec. Use a writable temporary directory that permits executable private mappings.
+
+The translation pass covers pure `__text` sections mapped by the initial Mach-O and cache loaders. It does not cover JIT code, private libraries mapped later with mmap or the self-measuring corecrypto image. Those paths may still observe native results. No guest comparison, abort or signature policy is suppressed. The tests do not constitute a firmware boot.

@@ -103,6 +103,17 @@ final class MateX6Boot {
         }
     }
 
+    static boolean usedSoftwarePacga(File log) throws IOException {
+        try (BufferedReader r = new BufferedReader(new FileReader(log))) {
+            for (int i = 0; i < 32; ++i) {
+                String line = r.readLine();
+                if (line == null) break;
+                if (line.equals("ikernel: PACGA backend=software")) return true;
+            }
+        }
+        return false;
+    }
+
     // The workload and a later full boot must agree on the two consecutive kernel records.
     static boolean singleGuest(String line) {
         return line != null && (line.equals(SINGLE) || line.startsWith(SINGLE + " "));

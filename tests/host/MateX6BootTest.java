@@ -94,6 +94,16 @@ public class MateX6BootTest {
     public static void main(String[] args) throws IOException {
         work = new File(args[0]);
         MateX6BootTest t = new MateX6BootTest();
+        t.plan("first", "arm optional scheduling trial");
+        t.finish(true, "ikernel: PACGA probe status=mismatch format=ok repeat=ok cross_thread=mismatch\n"
+                + "ikernel: keeping normal affinity after PACGA mismatch\n"
+                + "ikernel: guest CPUs logical=8 physical=6 source=affinity\n"
+                + "ikernel: PACGA backend=software\n");
+        if (!MateX6Boot.usedSoftwarePacga(t.log)) throw new AssertionError("software result missing");
+        t.plan(null, "software boot never confirms a pinned CPU");
+        write(t.log, "ikernel: PACGA backend=native\n");
+        if (MateX6Boot.usedSoftwarePacga(t.log)) throw new AssertionError("native mistaken for software");
+        t = new MateX6BootTest();
         t.plan("first", "first eligible trial");
         t.finish(true, PIN + "7\n" + ONE + " cacheline=64\n");
         t.plan("7", "reuse verified CPU with additional topology fields");

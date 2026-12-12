@@ -22,6 +22,8 @@ add_executable(ikernel
   kernel/identity.cpp
   kernel/signals.cpp
   kernel/isa_compat.cpp
+  kernel/pacga_probe.cpp
+  kernel/pacga_sites.cpp
   kernel/entry.S
   kernel/trap.cpp
   kernel/bsd.cpp
@@ -67,3 +69,7 @@ target_link_options(forkmanagertest PRIVATE -static -Wl,--wrap=main -Wl,--wrap=i
 add_executable(cputest EXCLUDE_FROM_ALL tests/host/cputest.cpp ${ikernel_sources})
 target_include_directories(cputest PRIVATE kernel)
 target_link_options(cputest PRIVATE -static -Wl,--wrap=main)
+
+add_executable(pacgacachetest EXCLUDE_FROM_ALL tests/host/pacgacachetest.cpp ${ikernel_sources})
+target_include_directories(pacgacachetest PRIVATE kernel)
+target_link_options(pacgacachetest PRIVATE -static -Wl,--wrap=main)

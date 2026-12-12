@@ -7,7 +7,7 @@ for /f "tokens=2 delims=:" %%A in ('chcp') do set "OLDCP=%%A"
 chcp 65001 >nul
 rem Keep the complete inline Windows PowerShell command below cmd's 8191-character limit.
 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -Command ^
-  "$ErrorActionPreference='Stop'; $report='MateX6-result.txt'; $result=1;" ^
+  "$ErrorActionPreference='Stop'; $report='MateX6-result-v2.txt'; $result=1;" ^
   "function Record($text) { Write-Host $text; Add-Content -LiteralPath $report -Encoding UTF8 -Value $text }" ^
   "function Find-Adb {" ^
   "  $local=@('.\platform-tools\adb.exe','.\adb.exe',($env:LOCALAPPDATA+'\Android\Sdk\platform-tools\adb.exe'));" ^
@@ -31,11 +31,13 @@ rem Keep the complete inline Windows PowerShell command below cmd's 8191-charact
   "}" ^
   "function Require-Ok { if($code -ne 0){ throw 'adb' } }" ^
   "try {" ^
-  "  Set-Content -LiteralPath $report -Encoding UTF8 -Value 'Mate X6 / Panel 920 / CPU';" ^
-  "  Record '测试只检查 CPU 接口，不会安装或启动应用。';" ^
-  "  $step='请先完整解压测试包，再双击 MateX6-check.cmd。';" ^
-  "  $hash=(Get-Content -Raw -LiteralPath cputest.sha256).Trim();" ^
-  "  if($hash -notmatch '^[0-9a-f]{64}$' -or (Get-FileHash -LiteralPath cputest).Hash -ne $hash){ throw 'hash' };" ^
+  "  Set-Content -LiteralPath $report -Encoding UTF8 -Value 'Mate X6 / Panel 920 / CPU v2';" ^
+  "  Record '检查处理器和新版 PACGA 适配，不会安装或启动应用。';" ^
+  "  $step='请将新版测试包完整解压到独立目录，再双击 MateX6-check.cmd。';" ^
+  "  $hash=(Get-Content -Raw -LiteralPath cputest-v2.sha256).Trim();" ^
+  "  if($hash -notmatch '^[0-9a-f]{64}$' -or (Get-FileHash -LiteralPath cputest-v2).Hash -ne $hash){ throw 'hash' };" ^
+  "  $binary=[IO.File]::ReadAllBytes((Get-Item -LiteralPath cputest-v2).FullName);" ^
+  "  if(![Text.Encoding]::ASCII.GetString($binary).Contains('guest PACGA threads=')){ throw 'version' };" ^
   "  $step='无法准备 ADB。请把已有的 platform-tools 文件夹放在本脚本旁边。';" ^
   "  $id=[guid]::NewGuid().ToString('N'); $adb=Find-Adb;" ^
   "  $step='请只连接这一台手机，解锁并确认 USB 调试授权，然后重试。';" ^
@@ -60,27 +62,35 @@ rem Keep the complete inline Windows PowerShell command below cmd's 8191-charact
   "  };" ^
   "  $step='无法传输或校验临时测试程序。'; $remote='/data/local/tmp/mx6-'+$id;" ^
   "  try {" ^
-  "    $null=Bridge push cputest $remote; Require-Ok;" ^
+  "    $null=Bridge push cputest-v2 $remote; Require-Ok;" ^
   "    $digest=Bridge shell sha256sum $remote; Require-Ok; if(!$digest.StartsWith($hash+' ')){throw 'digest'};" ^
   "    $null=Bridge shell chmod 700 $remote; Require-Ok;" ^
-  "    $step='CPU 测试未通过。请保留报告。'; $failed=0;" ^
+  "    $step='新版 CPU 适配检查未通过或记录不完整，请保留报告。'; $failed=0; $mismatch=$false;" ^
   "    foreach($mode in 'default','first'){" ^
   "      $cmd='timeout 30 '+$remote; if($mode -eq 'first'){ $cmd+=' first' };" ^
-  "      $out=Bridge shell ($cmd+' 2>&1'); Record ($mode+' / exit='+$code);" ^
+  "      $out=Bridge shell ($cmd+' 2>&1'); Record ($mode+' / exit='+$code); $guest=0;" ^
   "      foreach($line in ($out -split '\r?\n')){" ^
-  "        if($line -match '^ikernel: guest CPUs logical=\d+ physical=\d+ source=\w+ cores=\w+ lse=[01] crc32=[01]$' -or" ^
-  "           $line -match '^CPU consistency tested=\d+ allowed=\d+ counter=(ok|unavailable|mismatch) pacga=(ok|unavailable|mismatch)$' -or" ^
+  "        if($line -match '^CPU consistency tested=(\d+) allowed=(\d+) counter=(ok|unavailable|mismatch) pacga=(ok|unavailable|mismatch)$'){" ^
+  "          Record $line; if($Matches[1] -ne $Matches[2]){ Record '仅测试了部分可用核心，未覆盖所有核心。' }" ^
+  "          if($Matches[4] -eq 'mismatch'){ $mismatch=$true }" ^
+  "        } elseif($line -match '^guest PACGA threads=(ok|failed) fork=(ok|failed) inputs=(ok|failed) layout=(ok|failed)$'){" ^
+  "          Record $line; if($line -ceq 'guest PACGA threads=ok fork=ok inputs=ok layout=ok'){ $guest++ } else { $failed++ }" ^
+  "        } elseif($line -match '^ikernel: PACGA probe status=(absent|coherent|mismatch|unavailable) format=(ok|mismatch|untested) repeat=(ok|mismatch|untested) cross_thread=(ok|mismatch|untested)$'){" ^
+  "          Record $line; if($Matches[1] -eq 'mismatch'){ $mismatch=$true }" ^
+  "        } elseif($line -match '^ikernel: PACGA backend=(software|native)$' -or" ^
+  "           $line -match '^ikernel: guest CPUs logical=\d+ physical=\d+ source=\w+ cores=\w+ lse=[01] crc32=[01]$' -or" ^
   "           $line -match '^FAIL [a-zA-Z0-9._ :=(),/-]{1,100}$'){ Record $line }" ^
   "      };" ^
-  "      if($code -eq 0 -and $out -match '(?m)^ok logical=([1-9]\d*) physical=([1-9]\d*) first=\d+$' -and ($mode -eq 'default' -or ($Matches[1] -eq '1' -and $Matches[2] -eq '1'))){ Record $Matches[0] } else { $failed++ }" ^
+  "      if($code -eq 0 -and $guest -eq 1 -and $out -cmatch '(?m)^ok logical=([1-9]\d*) physical=([1-9]\d*) first=\d+$' -and ($mode -eq 'default' -or ($Matches[1] -eq '1' -and $Matches[2] -eq '1'))){ Record $Matches[0] } else { $failed++ }" ^
   "    };" ^
+  "    if($mismatch){ Record '原生 PACGA 结果不一致。新版内核的适配效果见 guest PACGA 四项结果。' };" ^
   "    if($failed){throw 'test'}" ^
   "  } finally {" ^
   "    $null=Bridge shell rm -f $remote; if($code -ne 0){Record ('临时文件未能确认清除 '+$remote)}" ^
   "  };" ^
-  "  Record '默认调度和单核检查均通过。进入 iOS 主屏仍需另行验证。'; $result=0" ^
+  "  Record '默认和单核模式均通过新版适配检查。iOS 主屏尚未验证。'; $result=0" ^
   "} catch { Record $step };" ^
-  "Write-Host '报告已保存在本文件夹内，请将 MateX6-result.txt 发回对话。'; exit $result"
+  "Write-Host '请将本文件夹内的 MateX6-result-v2.txt 发回对话。'; exit $result"
 set "RC=%errorlevel%"
 if defined OLDCP chcp %OLDCP% >nul
 popd

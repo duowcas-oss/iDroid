@@ -20,7 +20,9 @@
 #include "commpage.h"
 #include "darwin.h"
 #include "gpu.h"
+#include "isa_compat.h"
 #include "log.h"
+#include "pacga_sites.h"
 #include "path.h"
 #include "signals.h"
 #include "trap.h"
@@ -65,11 +67,27 @@ int g_nro_ranges = 0;
 bool g_cache_ready = false;
 bool g_cache_overflow = false;
 
+// For the optional ARM64 translation pass, trust only private, read-only
+// executable ranges actually mapped from cache files, never a guessed slide.
+std::vector<vm::Range> g_rx;
+
+bool cache_code_range(uint64_t addr, uint64_t size) {
+  for (auto r : g_rx)
+    if (addr >= r.lo && addr < r.hi && size <= r.hi - addr) return true;
+  return false;
+}
+
 template <typename T>
 T rd(const uint8_t* p) {
   T v;
   memcpy(&v, p, sizeof v);
   return v;
+}
+
+bool pure_text(const uint8_t* section) {
+  // section_64 layout and S_ATTR_PURE_INSTRUCTIONS from Mach-O loader.h.
+  return (rd<uint32_t>(section + 64) & 0x80000000u) &&
+         strncmp(reinterpret_cast<const char*>(section), "__text", 16) == 0;
 }
 
 bool is_cache_file(const char* name) {
@@ -112,6 +130,8 @@ void map_cache_file(const char* host_path, bool first) {
                    MAP_PRIVATE | MAP_FIXED, fd, static_cast<off_t>(cm.file_off));
     if (r == MAP_FAILED) fatal("map %s @%#llx: %s", host_path, (unsigned long long)cm.addr, strerror(errno));
     vm::mark(cm.addr, cm.size, true);
+    if (isa_compat::translate_pacga() && (cm.init_prot & 7) == 5 && !(cm.max_prot & 2))
+      g_rx.push_back({cm.addr, cm.addr + cm.size});
     if (first && (!g_cache.base || cm.addr < g_cache.base)) g_cache.base = cm.addr;
     if ((cm.addr & (vm::kPage - 1)) || (cm.size & (vm::kPage - 1))) {
       g_cache_overflow = true;
@@ -455,9 +475,14 @@ void patch_pages_words(std::vector<std::pair<uint64_t, uint32_t>>& patches) {
 void patch_shared_cache_fast_svc() {
   const uint64_t base = g_cache.base;
   if (!base) return;
+  const bool translate = isa_compat::translate_pacga();
+  isa_compat::PacgaSites pacga;
   uint32_t images[2];  // imagesOffset, imagesCount
   memcpy(images, reinterpret_cast<const void*>(base + 0x1c0), sizeof images);
-  if (images[1] > 20000) return;
+  if (images[1] > 20000) {
+    if (translate) fatal("unsupported guest cache image count");
+    return;
+  }
 
   std::vector<std::pair<uint64_t, uint32_t>> word_patches;
   size_t total_svc = 0, total_tpidr = 0;
@@ -472,11 +497,17 @@ void patch_shared_cache_fast_svc() {
                     strcmp(name, "/usr/lib/system/libsystem_malloc.dylib") == 0 ||
                     strcmp(name, "/usr/lib/system/libdispatch.dylib") == 0 ||
                     strcmp(name, "/usr/lib/system/libsystem_pthread.dylib") == 0;
-    if (!do_svc && !do_tpidr) continue;
+    // Keep the same self-measuring image untouched as fwprep. Do not scan
+    // literal pools, non-code mappings, signatures or guest data.
+    const bool do_pacga = translate && strcmp(name, "/usr/lib/system/libcorecrypto.dylib") != 0 &&
+                          cache_code_range(info.address, 32);
+    if (!do_svc && !do_tpidr && !do_pacga) continue;
 
     uint32_t mh[8];
     memcpy(mh, reinterpret_cast<const void*>(info.address), sizeof mh);
     if (mh[0] != 0xFEEDFACF || mh[5] > (1u << 20)) continue;
+    if (do_pacga && !cache_code_range(info.address, 32ull + mh[5]))
+      fatal("invalid load command range for guest PACGA");
     const uint8_t* cmds = reinterpret_cast<const uint8_t*>(info.address + 32);
 
     std::vector<uint64_t> svc_sites;
@@ -493,11 +524,18 @@ void patch_shared_cache_fast_svc() {
             uint64_t ssize = rd<uint64_t>(sect + 40);
             uint32_t sflags = rd<uint32_t>(sect + 64);
             if (!(sflags & 0x80000400u) || ssize < 4) continue;
+            const bool translate_text = do_pacga && pure_text(sect);
+            if (!do_svc && !do_tpidr && !translate_text) continue;
+            if (translate_text && ((saddr & 3) || !cache_code_range(saddr, ssize)))
+              fatal("invalid instruction section for guest PACGA");
             const auto* w = reinterpret_cast<const uint32_t*>(saddr);
             uint64_t nw = ssize / 4;
             for (uint64_t i = 0; i < nw; ++i) {
               uint32_t insn = w[i];
-              if (do_tpidr && (insn & kMrsTpidrMask) == kMrsTpidrEl0) {
+              if (translate_text && isa_compat::is_pacga(insn)) {
+                pacga.push_back({saddr + i * 4, insn});
+                word_patches.emplace_back(saddr + i * 4, isa_compat::kPacgaUdf);
+              } else if (do_tpidr && (insn & kMrsTpidrMask) == kMrsTpidrEl0) {
                 word_patches.emplace_back(saddr + i * 4, kMovFromXzr | (insn & 31u));
                 ++total_tpidr;
               } else if (do_svc && insn == kSvcInsn && i + 1 < nw && is_safe_svc_next(w[i + 1])) {
@@ -531,6 +569,10 @@ void patch_shared_cache_fast_svc() {
   }
 
   patch_pages_words(word_patches);
+  if (translate) {
+    logf("ikernel: PACGA cache sites=%zu", pacga.size());
+    isa_compat::publish_pacga_sites(std::move(pacga), true);
+  }
   ILOG(kLoad, "fast-svc: patched %zu svc + %zu tpidr_el0 sites in shared cache", total_svc, total_tpidr);
 }
 
@@ -572,6 +614,8 @@ const char* shared_cache_dir() {
 }
 
 void map_shared_cache(const char* guest_dir) {
+  isa_compat::reset_pacga_sites(false);
+  g_rx.clear();
   g_nknown = 0;
   g_cache = SharedCache{};
   g_nwr_files = 0;
@@ -647,6 +691,7 @@ void map_shared_cache(const char* guest_dir) {
 
 void reset_and_map_shared_cache(const char* guest_dir) {
   if (g_cache_ready && !vm::ro_cache_dirty() && strcmp(guest_dir, g_cache_dir) == 0) {
+    isa_compat::reset_pacga_sites(true);
     vm::reset_keeping(g_ro_ranges, g_nro_ranges);
     g_nknown = 0;
     register_file(g_cache.dev, g_cache.ino, cache_guest_path());
@@ -693,6 +738,35 @@ void rewrite_tpidrro(uint64_t addr, uint64_t len) {
   }
 }
 
+// The standalone main executable and dyld are mapped privately. Only scan
+// complete instruction sections whose backing lies inside this file segment.
+static bool translate_segment(const uint8_t* segment, uint32_t len, uint64_t slide,
+                              uint64_t base, uint64_t bytes, isa_compat::PacgaSites& sites) {
+  if (len < 72) return false;
+  const uint32_t count = rd<uint32_t>(segment + 64);
+  if (count > (len - 72) / 80) return false;
+  for (uint32_t i = 0; i < count; ++i) {
+    const uint8_t* section = segment + 72 + i * 80;
+    if (!pure_text(section)) continue;
+    const uint64_t address = rd<uint64_t>(section + 32);
+    const uint64_t size = rd<uint64_t>(section + 40);
+    if (!size) continue;
+    if (address > UINT64_MAX - slide) return false;
+    const uint64_t pc = address + slide;
+    if ((pc & 3) || pc < base || pc - base > bytes || size > bytes - (pc - base)) return false;
+    uint32_t* code = reinterpret_cast<uint32_t*>(pc);
+    const size_t before = sites.size();
+    for (uint64_t j = 0; j < size / 4; ++j) {
+      if (!isa_compat::is_pacga(code[j])) continue;
+      sites.push_back({pc + j * 4, code[j]});
+      code[j] = isa_compat::kPacgaUdf;
+    }
+    if (sites.size() != before)
+      __builtin___clear_cache(reinterpret_cast<char*>(pc), reinterpret_cast<char*>(pc + size));
+  }
+  return true;
+}
+
 static int map_macho(const char* guest_path, uint32_t filetype, Image* out) {
   char host[path::kMax];
   if (int e = path::resolve(guest_path, true, host)) return e;
@@ -710,6 +784,7 @@ static int map_macho(const char* guest_path, uint32_t filetype, Image* out) {
   uint8_t* cmds = static_cast<uint8_t*>(alloca(sizeofcmds));
   if (pread(fd, cmds, sizeofcmds, 32) != static_cast<ssize_t>(sizeofcmds)) { close(fd); return 8; }
   uint64_t mh = 0, entry = 0;
+  isa_compat::PacgaSites pacga;
   const long host_page = sysconf(_SC_PAGESIZE);
   // dyld is linked at 0: slide it to a free range above the executable, as XNU does.
   uint64_t slide = 0, dyld_tramp = 0;
@@ -751,6 +826,11 @@ static int map_macho(const char* guest_path, uint32_t filetype, Image* out) {
           if (mapped > filesize) memset(reinterpret_cast<void*>(vmaddr + filesize), 0, mapped - filesize);
           if (initprot & 4) {
             rewrite_tpidrro(vmaddr, filesize);
+            if (isa_compat::translate_pacga() &&
+                (size > sizeofcmds - off || !translate_segment(c, size, slide, vmaddr, filesize, pacga))) {
+              close(fd);
+              return 8;
+            }
             if (filetype == 7 && dyld_tramp) {
               // Rewrite standalone /usr/lib/dyld's svc #0x80 sites to the adjacent trampoline page.
               auto* w = reinterpret_cast<uint32_t*>(vmaddr);
@@ -793,6 +873,7 @@ static int map_macho(const char* guest_path, uint32_t filetype, Image* out) {
   }
   close(fd);
   if (!mh) return 8;
+  isa_compat::publish_pacga_sites(std::move(pacga), false);
   out->mh = mh;
   out->entry = entry;
   const uint32_t dev = static_cast<uint32_t>(trap::volume_dev(host));

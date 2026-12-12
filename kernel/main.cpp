@@ -20,6 +20,7 @@
 #include "cpu.h"
 #include "loader.h"
 #include "log.h"
+#include "pacga_probe.h"
 #include "path.h"
 #include "signals.h"
 #include "threads.h"
@@ -44,7 +45,7 @@ void usage() {
   fprintf(stderr,
           "usage: ikernel --root DIR [--log trap,missing,load,vm,path] [-e KEY=VALUE]... "
           "[--panel-port N] [--refresh HZ] [--gpu SOCKET | --gpu-record FILE] [--gpu-not PROGRAM]... "
-          "[--scratch DIR] [--battery-socket PATH] [--single-cpu N|first] "
+          "[--scratch DIR] [--battery-socket PATH] [--single-cpu N|first | --try-single-cpu] "
           "/guest/program [args...]\n");
   exit(2);
 }
@@ -86,6 +87,7 @@ int main(int argc, char** argv) {
   const char* gpu_host = nullptr;
   const char* scratch = nullptr;
   const char* single_cpu = nullptr;
+  bool trial = false;
   const char* battery_socket = nullptr;
   int first_pid = -1;
   const char* envs[64];
@@ -137,6 +139,7 @@ int main(int argc, char** argv) {
     else if (!strcmp(argv[i], "--gpu-not") && i + 1 < argc) gpu::keep_from(argv[++i]);
     else if (!strcmp(argv[i], "--scratch") && i + 1 < argc) scratch = argv[++i];
     else if (!strcmp(argv[i], "--single-cpu") && i + 1 < argc) single_cpu = argv[++i];
+    else if (!strcmp(argv[i], "--try-single-cpu")) trial = true;
     else if (!strcmp(argv[i], "--only") && i + 1 < argc) snprintf(g_log_only, sizeof g_log_only, "%s", argv[++i]);
     else usage();
   }
@@ -146,6 +149,15 @@ int main(int argc, char** argv) {
   snprintf(g_exe_path, sizeof g_exe_path, "%s", program);
 
   log_init();
+  if (trial) {
+    if (single_cpu) usage();
+    // The ICL-AL20 also disagreed with one CPU. Do not serialize the entire
+    // guest when this boot needs the keyed compatibility backend.
+    if (isa_compat::startup_pacga() == isa_compat::PacgaStatus::kMismatch)
+      logf("ikernel: keeping normal affinity after PACGA mismatch");
+    else
+      single_cpu = "first";
+  }
   if (!cpu::init(single_cpu)) return 2;
   if (scratch) path::set_shm_parent(scratch);
   path::set_root(root);

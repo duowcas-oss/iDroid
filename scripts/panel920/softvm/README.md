@@ -37,7 +37,7 @@ python3 "$KIT/compat-build.py" \
     --software-vm "$VM_PAYLOAD"
 ```
 
-The host assembler creates a new `native` directory. For a repeat build, choose a new output directory or reuse verified output. The optional package now shares version code 7 with the native development build and carries the -softvm suffix. It uses the same application ID as the native version. An in-place update requires the original signing key. The CPU switch also permits testing native mode from the same installation.
+The host assembler creates a new `native` directory. For a repeat build, choose a new output directory or reuse verified output. The optional package now shares version code 8 with the native development build and carries the -softvm suffix. It uses the same application ID as the native version. An in-place update requires the original signing key. The CPU switch also permits testing native mode from the same installation.
 
 ## Reproduce the guest bootstrap test
 
