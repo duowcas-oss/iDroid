@@ -37,27 +37,35 @@ void check(bool ok, const char* label) {
   }
 }
 
-// The second page is a complete one-segment image. For MH_EXECUTE and
-// MH_DYLINKER only this page goes into the standalone file, with offset zero.
-void make_fixture(Cache& file, uint32_t type = 6) {
+// The code lives on the second page. The cache can put the header on a separate
+// R-- page. MH_EXECUTE and MH_DYLINKER keep both together, with file offset zero.
+void make_fixture(Cache& file, uint32_t type = 6, bool split = false) {
   auto u32 = [&](size_t off, uint32_t value) { memcpy(file.data() + off, &value, 4); };
   auto u64 = [&](size_t off, uint64_t value) { memcpy(file.data() + off, &value, 8); };
   auto name = [&](size_t off, const char* text) { memcpy(file.data() + off, text, strlen(text) + 1); };
   constexpr size_t map = 0x300, info = 0x340, path = 0x380;
   name(0, "dyld_v1  arm64e");
   u32(0x10, map);
-  u32(0x14, 1);
+  u32(0x14, split ? 2 : 1);
   u64(0xe0, kBase);
   u64(0xe8, file.size());
   u32(0x1c0, info);
   u32(0x1c4, 1);
   u64(map, kBase);
-  u64(map + 8, file.size());
-  u32(map + 24, 5);  // RX, file offset zero
-  u32(map + 28, 5);
-  u64(info, kBase + kImage);
+  u64(map + 8, split ? vm::kPage : file.size());
+  u32(map + 24, split ? 1 : 5);
+  u32(map + 28, split ? 1 : 5);
+  if (split) {
+    u64(map + 32, kBase + kImage);
+    u64(map + 40, vm::kPage);
+    u64(map + 48, kImage);
+    u32(map + 56, 5);
+    u32(map + 60, 5);
+  }
+  constexpr size_t header = 0x500;
+  u64(info, kBase + (split ? header : kImage));
   u32(info + 24, path);
-  name(path, "/test/fixture.dylib");
+  name(path, "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation");
 
   constexpr size_t segment = kImage + 32, command_size = 72 + 2 * 80;
   const uint64_t address = type == 6 ? kBase + kImage : type == 2 ? vm::kGuestLo : 0;
@@ -93,6 +101,12 @@ void make_fixture(Cache& file, uint32_t type = 6) {
   u32(kCode + 4, isa_compat::kPacgaUdf);  // existing, unregistered UDF
   u32(kCode + 8, kBrk);
   u32(kData, kPacga);  // bit-identical data in the executable segment
+  if (split) {
+    name(segment + 8, "__TEXT_EXEC");
+    for (size_t i : {0, 1}) name(segment + 72 + i * 80 + 16, "__TEXT_EXEC");
+    memcpy(file.data() + header, file.data() + kImage, 32 + command_size);
+    memset(file.data() + kImage, 0, 32 + command_size);
+  }
   if (type == 7) {
     constexpr size_t thread = segment + command_size;
     u32(kImage + 16, 2);
@@ -108,6 +122,9 @@ void make_fixture(Cache& file, uint32_t type = 6) {
 uint64_t inspect(const Cache& original, uint64_t image = kBase + kImage) {
   const size_t start = image == kBase + kImage ? 0 : kImage;
   const uint64_t pc = image + (kCode - kImage);
+  const auto* site = isa_compat::translated_pacga(pc);
+  check(site && site->insn == kPacga && site->core_foundation == (start == 0),
+        "only the shared fixture belongs to CoreFoundation");
   const auto* mapped = reinterpret_cast<const uint8_t*>(pc);
   uint32_t word;
   memcpy(&word, mapped, sizeof word);
@@ -183,18 +200,32 @@ extern "C" int __wrap_main() {
   memobj::init();
   vm::reserve_all();
   isa_compat::init(isa_compat::PacgaStatus::kMismatch);
+  g_log_mask |= static_cast<uint32_t>(Log::kMissing);
   loader::map_shared_cache("/");
+  check(!isa_compat::core_foundation_pacga_executed(), "loading alone does not establish execution");
   const uint64_t expected = inspect(original);
+  check(isa_compat::core_foundation_pacga_executed(), "completed emulation recorded");
+  check(pread(fd, disk.data(), disk.size(), 0) == ssize_t(disk.size()) && disk == original,
+        "single-mapping file is unchanged");
+  original.fill(0);
+  make_fixture(original, 6, true);
+  if (pwrite(fd, original.data(), original.size(), 0) != ssize_t(original.size()))
+    fatal("cannot prepare split image");
   vm::note_ro_cache_write(kBase + kCode, 4);
   loader::reset_and_map_shared_cache("/");
-  check(inspect(original) == expected, "full remap");
+  check(!isa_compat::core_foundation_pacga_executed(), "full remap cleared execution record");
+  check(inspect(original) == expected, "remap with separate R-- header and R-X code");
   check(pread(fd, disk.data(), disk.size(), 0) == ssize_t(disk.size()) && disk == original,
         "source file is unchanged");
   close(fd);
   const uint64_t main_pc = standalone(false, expected);
   const uint64_t dyld_pc = standalone(true, expected);
   auto has_program = [&](uint32_t insn) {
-    return isa_compat::original_pacga(main_pc) == insn && isa_compat::original_pacga(dyld_pc) == insn;
+    for (auto pc : {main_pc, dyld_pc}) {
+      const auto* site = isa_compat::translated_pacga(pc);
+      if ((site ? site->insn : 0) != insn) return false;
+    }
+    return true;
   };
   check(has_program(kPacga), "main and dyld sites coexist");
   // Remove the fixture first so a misplaced full remap in the child will fail.
@@ -202,6 +233,7 @@ extern "C" int __wrap_main() {
   const pid_t child = fork();
   if (child == 0) {
     loader::reset_and_map_shared_cache("/");
+    check(!isa_compat::core_foundation_pacga_executed(), "exec cleared inherited execution record");
     check(has_program(0), "guest exec cleared previous program and dyld sites");
     check(inspect(original) == expected, "child retained cache after guest exec");
     _exit(failures != 0);

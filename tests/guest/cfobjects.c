@@ -102,6 +102,12 @@ int main(void) {
     if (!CFRunLoopGetCurrent()) return 5;
     int result = CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.0, 1);
     if (result < kCFRunLoopRunFinished || result > kCFRunLoopRunHandledSource) return 6;
+#ifdef CFPROBE_WITH_BUNDLES
+    extern int cfbundles_main(void);
+    MARK("CFPROBE BUNDLES");
+    int bundle_status = cfbundles_main();
+    if (bundle_status) return 10 + bundle_status;
+#endif
     MARK("CFPROBE PASS");
     return 0;
 }

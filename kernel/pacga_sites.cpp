@@ -3,6 +3,7 @@
 #include "pacga_sites.h"
 
 #include <algorithm>
+#include <atomic>
 
 #include "isa_compat.h"
 #include "log.h"
@@ -12,18 +13,20 @@ namespace idroid::isa_compat {
 namespace {
 
 PacgaSites cache, program;
+std::atomic_flag cf_executed = ATOMIC_FLAG_INIT;
 
 // Signal path: the tables are immutable throughout execution, including in
 // fork children. No allocations, locks, file reads or access to guest metadata.
-uint32_t find(const PacgaSites& sites, uint64_t pc) {
+const PacgaSite* find(const PacgaSites& sites, uint64_t pc) {
   auto it = std::lower_bound(sites.begin(), sites.end(), pc,
                              [](const PacgaSite& site, uint64_t p) { return site.pc < p; });
-  return it != sites.end() && it->pc == pc ? it->insn : 0;
+  return it != sites.end() && it->pc == pc ? &*it : nullptr;
 }
 
 }  // namespace
 
 void reset_pacga_sites(bool keep_cache) {
+  cf_executed.clear(std::memory_order_relaxed);
   program.clear();
   if (!keep_cache) cache.clear();
 }
@@ -45,9 +48,19 @@ void publish_pacga_sites(PacgaSites sites, bool shared_cache) {
       fatal("inconsistent guest PACGA sites");
 }
 
-uint32_t original_pacga(uint64_t pc) {
-  uint32_t word = find(program, pc);
-  return word ? word : find(cache, pc);
+const PacgaSite* translated_pacga(uint64_t pc) {
+  const auto* site = find(program, pc);
+  return site ? site : find(cache, pc);
+}
+
+bool core_foundation_pacga_executed() {
+  return cf_executed.test(std::memory_order_relaxed);
+}
+
+// Signal path. Only record a completed instruction, not its PC, inputs or result.
+void note_core_foundation_pacga() {
+  if (!core_foundation_pacga_executed() && !cf_executed.test_and_set(std::memory_order_relaxed))
+    ILOG(kMissing, "ikernel: PACGA CoreFoundation executed");
 }
 
 }  // namespace idroid::isa_compat

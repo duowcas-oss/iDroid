@@ -18,6 +18,7 @@ inline constexpr uint32_t kPacgaUdf = 0x00004741u;
 struct PacgaSite {
   uint64_t pc;
   uint32_t insn;
+  bool core_foundation = false;
 };
 using PacgaSites = std::vector<PacgaSite>;
 
@@ -25,6 +26,8 @@ using PacgaSites = std::vector<PacgaSite>;
 // exec can preserve the shared cache, but must discard the old executable.
 void reset_pacga_sites(bool keep_cache);
 void publish_pacga_sites(PacgaSites sites, bool shared_cache);
-uint32_t original_pacga(uint64_t pc);
+const PacgaSite* translated_pacga(uint64_t pc);
+void note_core_foundation_pacga();
+bool core_foundation_pacga_executed();
 
 }  // namespace idroid::isa_compat

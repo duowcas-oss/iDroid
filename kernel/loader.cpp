@@ -67,12 +67,12 @@ int g_nro_ranges = 0;
 bool g_cache_ready = false;
 bool g_cache_overflow = false;
 
-// For the optional ARM64 translation pass, trust only private, read-only
-// executable ranges actually mapped from cache files, never a guessed slide.
-std::vector<vm::Range> g_rx;
+// A cache may separate its read-only Mach header from __TEXT_EXEC. Validate
+// both against immutable file mappings. Only an RX mapping can supply code.
+std::vector<vm::Range> g_headers, g_rx;
 
-bool cache_code_range(uint64_t addr, uint64_t size) {
-  for (auto r : g_rx)
+bool cache_range(const std::vector<vm::Range>& ranges, uint64_t addr, uint64_t size) {
+  for (auto r : ranges)
     if (addr >= r.lo && addr < r.hi && size <= r.hi - addr) return true;
   return false;
 }
@@ -130,8 +130,10 @@ void map_cache_file(const char* host_path, bool first) {
                    MAP_PRIVATE | MAP_FIXED, fd, static_cast<off_t>(cm.file_off));
     if (r == MAP_FAILED) fatal("map %s @%#llx: %s", host_path, (unsigned long long)cm.addr, strerror(errno));
     vm::mark(cm.addr, cm.size, true);
-    if (isa_compat::translate_pacga() && (cm.init_prot & 7) == 5 && !(cm.max_prot & 2))
-      g_rx.push_back({cm.addr, cm.addr + cm.size});
+    if (isa_compat::translate_pacga() && (cm.init_prot & 3) == 1 && !(cm.max_prot & 2)) {
+      g_headers.push_back({cm.addr, cm.addr + cm.size});
+      if (cm.init_prot & 4) g_rx.push_back(g_headers.back());
+    }
     if (first && (!g_cache.base || cm.addr < g_cache.base)) g_cache.base = cm.addr;
     if ((cm.addr & (vm::kPage - 1)) || (cm.size & (vm::kPage - 1))) {
       g_cache_overflow = true;
@@ -486,6 +488,7 @@ void patch_shared_cache_fast_svc() {
 
   std::vector<std::pair<uint64_t, uint32_t>> word_patches;
   size_t total_svc = 0, total_tpidr = 0;
+  size_t cf_images = 0, cf_sites = 0;
 
   for (uint32_t idx = 0; idx < images[1]; ++idx) {
     struct { uint64_t address, mod_time, inode; uint32_t path_offset, pad; } info;
@@ -500,14 +503,17 @@ void patch_shared_cache_fast_svc() {
     // Keep the same self-measuring image untouched as fwprep. Do not scan
     // literal pools, non-code mappings, signatures or guest data.
     const bool do_pacga = translate && strcmp(name, "/usr/lib/system/libcorecrypto.dylib") != 0 &&
-                          cache_code_range(info.address, 32);
+                          cache_range(g_headers, info.address, 32);
     if (!do_svc && !do_tpidr && !do_pacga) continue;
 
     uint32_t mh[8];
     memcpy(mh, reinterpret_cast<const void*>(info.address), sizeof mh);
     if (mh[0] != 0xFEEDFACF || mh[5] > (1u << 20)) continue;
-    if (do_pacga && !cache_code_range(info.address, 32ull + mh[5]))
+    if (do_pacga && !cache_range(g_headers, info.address, 32ull + mh[5]))
       fatal("invalid load command range for guest PACGA");
+    const bool is_cf = do_pacga &&
+        !strcmp(name, "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation");
+    if (is_cf) ++cf_images;
     const uint8_t* cmds = reinterpret_cast<const uint8_t*>(info.address + 32);
 
     std::vector<uint64_t> svc_sites;
@@ -526,14 +532,15 @@ void patch_shared_cache_fast_svc() {
             if (!(sflags & 0x80000400u) || ssize < 4) continue;
             const bool translate_text = do_pacga && pure_text(sect);
             if (!do_svc && !do_tpidr && !translate_text) continue;
-            if (translate_text && ((saddr & 3) || !cache_code_range(saddr, ssize)))
+            if (translate_text && ((saddr & 3) || !cache_range(g_rx, saddr, ssize)))
               fatal("invalid instruction section for guest PACGA");
             const auto* w = reinterpret_cast<const uint32_t*>(saddr);
             uint64_t nw = ssize / 4;
             for (uint64_t i = 0; i < nw; ++i) {
               uint32_t insn = w[i];
               if (translate_text && isa_compat::is_pacga(insn)) {
-                pacga.push_back({saddr + i * 4, insn});
+                pacga.push_back({saddr + i * 4, insn, is_cf});
+                if (is_cf) ++cf_sites;
                 word_patches.emplace_back(saddr + i * 4, isa_compat::kPacgaUdf);
               } else if (do_tpidr && (insn & kMrsTpidrMask) == kMrsTpidrEl0) {
                 word_patches.emplace_back(saddr + i * 4, kMovFromXzr | (insn & 31u));
@@ -571,6 +578,7 @@ void patch_shared_cache_fast_svc() {
   patch_pages_words(word_patches);
   if (translate) {
     logf("ikernel: PACGA cache sites=%zu", pacga.size());
+    ILOG(kMissing, "ikernel: PACGA CoreFoundation images=%zu sites=%zu", cf_images, cf_sites);
     isa_compat::publish_pacga_sites(std::move(pacga), true);
   }
   ILOG(kLoad, "fast-svc: patched %zu svc + %zu tpidr_el0 sites in shared cache", total_svc, total_tpidr);
@@ -615,6 +623,7 @@ const char* shared_cache_dir() {
 
 void map_shared_cache(const char* guest_dir) {
   isa_compat::reset_pacga_sites(false);
+  g_headers.clear();
   g_rx.clear();
   g_nknown = 0;
   g_cache = SharedCache{};

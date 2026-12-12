@@ -175,8 +175,17 @@ final class CfWorkload {
                     case "CFPROBE STRINGS":
                     case "CFPROBE DICTIONARY":
                     case "CFPROBE THREAD":
+                    case "CFPROBE BUNDLES":
                     case "CFPROBE PASS":
                         stage = line.substring(8);
+                        break;
+                    case "CFBUNDLE CREATE CoreFoundation":
+                    case "CFBUNDLE READ CoreFoundation":
+                    case "CFBUNDLE CREATE Foundation":
+                    case "CFBUNDLE CREATE SpringBoard":
+                    case "CFBUNDLE READ Foundation":
+                    case "CFBUNDLE READ SpringBoard":
+                        stage = line;
                         break;
                     default:
                         break;

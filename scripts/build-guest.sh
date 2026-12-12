@@ -11,7 +11,7 @@ for src in tests/guest/*.c tests/guest/*.m; do
   name=$(basename "${src%.*}")
   extra=
   case "$name" in
-    cfobjects) extra="-framework CoreFoundation" ;;
+    cfobjects|cfbundles) extra="-framework CoreFoundation" ;;
     surfaceport) extra="-framework CoreFoundation -framework IOSurface" ;;
     metaldev) extra="-framework Metal" ;;
     tone) extra="-framework AVFAudio" ;;

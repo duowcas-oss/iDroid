@@ -255,9 +255,11 @@ bool emulate(ucontext_t* uc) {
   if (!g_jscvt && !g_address_pac && !g_generic_pac && !g_rcpc) return false;
   if (g_jscvt && (insn & 0xfffffc00u) == 0x1e7e0000u)
     return jscvt(m, insn);
+  const PacgaSite* site = nullptr;
   if (g_translate_pacga && insn == kPacgaUdf) {
-    insn = original_pacga(m.pc);
-    if (!insn) return false;
+    site = translated_pacga(m.pc);
+    if (!site) return false;
+    insn = site->insn;
   } else if (g_translate_pacga && is_pacga(insn)) {
     return false;
   }
@@ -267,6 +269,7 @@ bool emulate(ucontext_t* uc) {
     const unsigned rm = (insn >> 16) & 31;
     if (rd != 31) m.regs[rd] = generic_code(rn == 31 ? 0 : m.regs[rn], rm == 31 ? m.sp : m.regs[rm]);
     m.pc += 4;
+    if (site && site->core_foundation) note_core_foundation_pacga();
     return true;
   }
   if (g_rcpc && (insn & 0x3ffffc00u) == 0x38bfc000u)

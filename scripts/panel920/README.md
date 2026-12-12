@@ -4,7 +4,9 @@ Panel 920 is an independent arm64 Android build based on [iDroid v0.5](https://g
 
 ## 在 Mate X6 上验证
 
-**第 8 版为开发构建。** 第一版 USB 测试在 ICL-AL20 默认和单核两种调度下都报告了进程内 PACGA 计算不一致。单核那次已访问唯一允许的核心。这是排查 CoreFoundation 故障的线索，尚不能确定因果关系。
+**第 9 版为开发构建。** ICL-AL20 上的第二版 USB 测试发现，即使限定一个 CPU，同一条 PACGA 指令对相同输入的计算结果也会因线程而异。软件实现通过了默认和单核两种调度下的线程、父子进程、输入变化和格式检查。默认调度那次访问了 8 个允许核心中的 7 个。这些结果尚不能确定 CoreFoundation 崩溃的原因。
+
+第 9 版分别验证共享缓存中的只读文件头和可执行代码映射，支持两者分开的布局。加载器仍然只翻译符合条件的只读可执行区中的纯指令节。应用内原有的对象测试完成后，会继续验证三组系统组件信息在不同线程中是否一致。
 
 第 8 版用同一处指令在主线程和两个工作线程上重复计算，分别检查输出格式、重复性和跨线程一致性。发现不一致后，自动试验保留正常调度，加载器将支持的来宾 PACGA 指令交给已有的带密钥软件实现。原有比较和错误处理仍会执行。启动时能力正常的处理器继续使用原生指令。显式指定的单核选项不受自动选择影响。
 
@@ -13,6 +15,12 @@ Panel 920 is an independent arm64 Android build based on [iDroid v0.5](https://g
 ARM64 虚拟机验证了处理器接口。尚无 Mate X6 进入主屏的结果。本分支还缺少 iOS 进程容器策略查询的实现。24B156 的[软件模拟参考测试](softvm/README.md)在这一步退出，并未进入桌面。原生模式共用这部分内核代码。请保留旧版数据，只有同签名的 APK 才能直接更新。卸载或清除数据会删除已准备的固件。
 
 ### USB 检查
+
+**第 9 版组件测试**。请保留现有应用和固件，解压后双击 `MateX6-CF.cmd`。脚本通过已授权的 USB 调试连接，在可调试版 Panel 920 的独立临时目录中运行新内核。在固件的数据卷建立唯一的临时测试文件，测试结束后清理。测试期间请勿打开应用。脚本不运行系统桌面，不替换应用、固件或原有日志。若可以访问且核对已安装的第 4 版内核，额外使用它运行相同测试作为对照。
+
+报告 `MateX6-CF-result.txt` 中，`new` 和 `installed4` 分别表示本次内核和可选的对照。新测试从主线程向工作线程传递 CoreFoundation 的组件对象和信息字典，再把 Foundation 与 SpringBoard 的对象和字典传回主线程。每组检查重复 16 次。只有三个组件的标识均正确、八个阶段按序完成、退出码为零且成功确认计算后端，才报告组件测试通过。以 `coverage=software-executed` 确认在 CoreFoundation 中实际完成过软件计算。`loaded-only` 仅确认已找到指令。`unobserved` 表示证据不足。`issue=container-query` 表示容器查询失败。如果还没有 `CFBUNDLE START`，测试尚未进入主函数。
+
+**此前的处理器测试**。如果第二版 USB 测试已完成，无需重复。
 
 在已开启 USB 调试并授权的 Windows 电脑上，完整解压测试包，双击 `MateX6-check.cmd`。仅支持单台华为 ICL-AL20。脚本优先使用本地 ADB，找不到时从 Google 下载并核对平台工具。检查会在手机的临时目录运行 `cputest-v2`，完成后清除测试程序。报告 `MateX6-result-v2.txt` 保存在电脑本地，不会自动上传。
 
@@ -91,6 +99,9 @@ tests/host/matex6-boot.sh
 scripts/build.sh
 cmake --build build/android --target cputest pacgacachetest
 python3 scripts/panel920/phone/package.py build/android/cputest build/android/MateX6-USB-CPU-v2.zip
+python3 tests/host/matex6-cf.py
+scripts/panel920/build-cfobjects.sh build/guest/cfbundles bundles
+python3 scripts/panel920/phone/package-cf.py build/android/ikernel build/guest/cfbundles build/android/MateX6-CoreFoundation.zip
 ```
 
 The Java checks exercise the production boot planner with stubbed Android services and crash classification. The static ARM64 test links the production kernel and uses its BSD dispatch, Mach host service and commpages without loading firmware. In an ARM64 Linux test VM run `./cputest` and `./cputest first`. On a four-thread VM with two threads per core, also try `taskset -c 0,1 ./cputest` and `taskset -c 1,3 ./cputest`. When those siblings are paired 0–1 and 2–3, expect 2/1 and 2/2 logical/physical CPUs respectively. `taskset -c 1,3 ./cputest 0` should exit 2 without selecting another CPU.

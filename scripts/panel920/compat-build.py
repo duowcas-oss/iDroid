@@ -13,8 +13,8 @@ import tempfile
 import zipfile
 
 PACKAGE = 'dev.matepanel.compat'
-VERSION_CODE = '8'
-VERSION_NAME = '0.5-panel920.8-pacga'
+VERSION_CODE = '9'
+VERSION_NAME = '0.5-panel920.9-cfbundle'
 OFFICIAL_HASH = '6e5079828526072a94c3fdef3dc7671f366d9bcd2f9b557ef8b2d9fefd0860c8'
 NATIVE = 'lib/arm64-v8a/'
 CF_OBJECTS_ASSET = 'assets/diagnostics/cfobjects'
@@ -36,6 +36,7 @@ Mate X6 startup failure, and checks the guest's Home Screen result.
 Revision 7 reports the same CPU topology across Mach, sysctl and both commpages.
 An eligible failed affinity-only trial may be retried once with the corrected counts.
 Revision 8 probes thread consistency and selects keyed PACGA emulation on a mismatch.
+Revision 9 covers split cache headers and checks bundle dictionaries across guest threads.
 This development build still lacks a guest process container policy provider.
 The stock firmware download and installation code is retained from upstream.
 The developer of this fork signed this test package independently of upstream.
@@ -171,8 +172,11 @@ def build(args):
             shutil.copy2(args.repo / item, stage / item)
         customize(stage)
         cfobjects = stage / 'cfobjects'
-        run(args.repo / 'scripts/panel920/build-cfobjects.sh', cfobjects,
+        run(args.repo / 'scripts/panel920/build-cfobjects.sh', cfobjects, 'combined',
             env={**os.environ, 'ANDROID_NDK': str(args.ndk)})
+        if not all(token in cfobjects.read_bytes() for token in
+                   (b'CFPROBE BUNDLES', b'CFBUNDLE READ SpringBoard', b'CFBUNDLE PASS', b'CFPROBE PASS')):
+            raise ValueError('Combined guest workload missing')
         gen, classes, dex = [stage / name for name in ('gen', 'classes', 'dex')]
         for folder in (gen, classes, dex):
             folder.mkdir()
@@ -260,7 +264,8 @@ def build(args):
             for marker in (b'Ldev/matepanel/compat/MainActivity;', b'@dev.matepanel.compat.gpu',
                            b'phone-apps', b'gpu-host: trying phone apps-only profile on the system driver',
                            b'OBJC_DISABLE_PREOPTIMIZED_CACHES=YES',
-                           b'diagnostics/cfobjects', b'--single-cpu', b'result=single-cpu-qualified',
+                           b'diagnostics/cfobjects', b'CFBUNDLE READ SpringBoard', b'--single-cpu',
+                           b'result=single-cpu-qualified',
                            b'storageFixHost', b'Result: comparison unavailable (AccessDeniedException).',
                            b'/private/var/tmp/', b'panel920-cfobjects-', b'create-fixture', b'copy-fixture',
                            b'ikernel-previous-failed-boot.log', b'.failed-boot-',
@@ -275,7 +280,8 @@ def build(args):
             kernel = final.read(NATIVE + 'libikernel.so')
             for marker in (b'ikernel: fatal guest breakpoint (', b'ikernel: host CPU affinity set to ',
                            b'ikernel: guest CPUs logical=%d physical=%d', b'--try-single-cpu',
-                           b'ikernel: PACGA backend=%s', b'ikernel: PACGA cache sites=%zu'):
+                           b'ikernel: PACGA backend=%s', b'ikernel: PACGA cache sites=%zu',
+                           b'ikernel: PACGA CoreFoundation executed'):
                 if marker not in kernel:
                     raise ValueError(f'Expected kernel feature missing: {marker!r}')
         print(f'{digest(args.out.read_bytes())}  {args.out.name}')
