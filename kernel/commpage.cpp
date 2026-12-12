@@ -12,6 +12,7 @@
 #include <ctime>
 
 #include "commpage.h"
+#include "cpu.h"
 #include "log.h"
 #include "vm.h"
 
@@ -49,8 +50,8 @@ uint64_t capabilities(int ncpu) {
   if (hw & HWCAP_ASIMDHP) c |= 0x200;               // AdvSIMD HPFPCvt
   if (hw & HWCAP_ASIMDFHM) c |= 0x4000;             // FHM
   if (hw & HWCAP_AES) c |= 0x01000000;              // ARMv8 crypto
-  if (hw & HWCAP_ATOMICS) c |= 0x02000000;          // LSE
-  if (hw & HWCAP_CRC32) c |= 0x04000000;
+  if (cpu::get().lse)     c |= 0x02000000;          // LSE
+  if (cpu::get().crc32) c |= 0x04000000;
   if (hw & HWCAP_SHA512) c |= 0x80000000ull;
   if (hw & HWCAP_SHA3) c |= 0x100000000ull;
   if (hw & HWCAP_FCMA) c |= 0x200000000ull;
@@ -92,7 +93,7 @@ void install() {
   }
   auto* rw = reinterpret_cast<uint8_t*>(vm::kCommpage);
   auto* ro = reinterpret_cast<uint8_t*>(vm::kCommpageRo);
-  int ncpu = static_cast<int>(sysconf(_SC_NPROCESSORS_CONF));
+  const int ncpu = cpu::get().logical;
   uint64_t caps = capabilities(ncpu);
   struct sysinfo si;
   sysinfo(&si);
@@ -106,10 +107,10 @@ void install() {
     put<uint8_t>(p, 0x022, static_cast<uint8_t>(ncpu));
     put<uint8_t>(p, 0x024, 14);                        // user page shift 32
     put<uint8_t>(p, 0x025, 14);                        // user page shift 64
-    put<uint16_t>(p, 0x026, 64);                       // cache line
+    put<uint16_t>(p, 0x026, cpu::kCacheLine);
     put<uint8_t>(p, 0x02F, 1);                         // clusters
     put<uint8_t>(p, 0x034, static_cast<uint8_t>(ncpu));
-    put<uint8_t>(p, 0x035, static_cast<uint8_t>(ncpu));
+    put<uint8_t>(p, 0x035, static_cast<uint8_t>(cpu::get().physical));
     put<uint8_t>(p, 0x036, static_cast<uint8_t>(ncpu));
     put<uint8_t>(p, 0x037, 14);                        // kernel page shift
     put<uint64_t>(p, 0x038, mem);

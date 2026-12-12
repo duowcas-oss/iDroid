@@ -4,9 +4,17 @@ Panel 920 is an independent arm64 Android build based on [iDroid v0.5](https://g
 
 ## 在 Mate X6 上验证
 
-本分支另提供可选的 CPU 软件模拟方式。当前开发版在 24B156 参考测试中因缺少 iOS 进程容器策略查询而退出，尚不能用于进入主屏。包含该组件的本地构建会在 Mate X6 设置中显示「CPU 软件模拟（实验）」。[构建方法和测试结果](softvm/README.md)
+**第 7 版为开发构建。** 运行时会在启动时读取允许的 CPU 集合，按能完整核对的同核线程列表统计物理核心。读不到列表时，每个逻辑处理器各算一个物理核。单核试验会先验证绑定结果，再让两张 commpage、Mach 和 sysctl 同时报告一个逻辑处理器和一个物理核。只验证过绑定的旧版试验若有匹配的桌面失败记录，允许在新版再试一次。新版仅在主屏就绪、启动标识吻合、绑定和单核报告都正确时沿用该核心。
 
-已安装 Panel 920 的手机可直接打开相同签名的新版 APK，选择「更新」，然后用原有固件启动。用电脑安装时可以运行 `adb install -r Panel-920-v0.5.5-arm64.apk`。卸载应用或清除其数据会删除已准备的固件。
+ARM64 虚拟机验证了处理器接口。尚无 Mate X6 进入主屏的结果。本分支还缺少 iOS 进程容器策略查询的实现。24B156 的[软件模拟参考测试](softvm/README.md)在这一步退出，并未进入桌面。原生模式共用这部分内核代码。请保留旧版数据，只有同签名的 APK 才能直接更新。卸载或清除数据会删除已准备的固件。
+
+### USB 检查
+
+在已开启 USB 调试并授权的 Windows 电脑上，完整解压测试包，双击 `MateX6-check.cmd`。仅支持单台华为 ICL-AL20。脚本优先使用本地 ADB，找不到时从 Google 下载并核对平台工具。检查会在手机的临时目录运行 `cputest`，完成后清除测试程序。报告 `MateX6-result.txt` 保存在电脑本地，不会自动上传。
+
+测试会分别在允许的 CPU 集合和其中一个 CPU 上检查内核接口，比较各 CPU 的时钟频率寄存器，并在支持 PACGA 时检查同一进程中固定输入的计算结果是否一致。报告仅保留检查结果、版本和指定的故障标记。ADB shell 和应用可用的 CPU 集合可能不同。即使通过，也还需在实际应用中验证系统启动。
+
+### 历史版本与真机现象
 
 在 Mate X6 上，0.5-panel920.1 已经成功启动 Maleoon 920 图形服务。随后 `launchd` 在固件 24B156 的 Objective-C 方法缓存初始化阶段退出。0.5-panel920.2 会读取上次的启动日志。如果与这个故障吻合，下次启动就使用该固件自带的动态方法缓存，并记住这一选择。首次安装时如果刚出现同一故障，再启动一次即可试用这个模式。
 
@@ -68,3 +76,17 @@ python3 "$KIT/compat-build.py" \
 The command verifies the input APK digest, aligns the new APK and verifies its signatures. It then reopens the signed APK to check its package name, label, architecture, packaged native files, unchanged upstream assets, and DEX compatibility markers. Its final line gives the file's SHA-256. Android requires the same signing identity for in-place updates. The APK distributed for this experiment has its own test certificate.
 
 The Android APK retains upstream's debuggable manifest setting for local diagnostics. A release signature check and a cross-compilation cannot confirm that an individual phone's driver will create the required Vulkan device or boot its firmware.
+
+
+## Reproduce the processor checks
+
+With the JDK and NDK set up as above, run the following in the repository root.
+
+```sh
+tests/host/matex6-boot.sh
+scripts/build.sh
+cmake --build build/android --target cputest
+python3 scripts/panel920/phone/package.py build/android/cputest build/android/MateX6-USB-CPU.zip
+```
+
+The Java checks exercise the production boot planner with stubbed Android services and crash classification. The static ARM64 test links the production kernel and uses its BSD dispatch, Mach host service and commpages without loading firmware. In an ARM64 Linux test VM run `./cputest` and `./cputest first`. On a four-thread VM with two threads per core, also try `taskset -c 0,1 ./cputest` and `taskset -c 1,3 ./cputest`. When those siblings are paired 0–1 and 2–3, expect 2/1 and 2/2 logical/physical CPUs respectively. `taskset -c 1,3 ./cputest 0` should exit 2 without selecting another CPU.

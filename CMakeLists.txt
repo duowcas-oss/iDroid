@@ -17,6 +17,7 @@ add_executable(ikernel
   kernel/vm.cpp
   kernel/loader.cpp
   kernel/commpage.cpp
+  kernel/cpu.cpp
   kernel/path.cpp
   kernel/identity.cpp
   kernel/signals.cpp
@@ -62,3 +63,7 @@ target_link_options(fsrenametest PRIVATE -static -Wl,--wrap=main)
 add_executable(forkmanagertest EXCLUDE_FROM_ALL tests/host/forkmanagertest.cpp ${ikernel_sources})
 target_include_directories(forkmanagertest PRIVATE kernel)
 target_link_options(forkmanagertest PRIVATE -static -Wl,--wrap=main -Wl,--wrap=idroid_enter_guest_regs)
+
+add_executable(cputest EXCLUDE_FROM_ALL tests/host/cputest.cpp ${ikernel_sources})
+target_include_directories(cputest PRIVATE kernel)
+target_link_options(cputest PRIVATE -static -Wl,--wrap=main)

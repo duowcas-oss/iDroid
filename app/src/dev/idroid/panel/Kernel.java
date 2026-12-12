@@ -411,7 +411,7 @@ final class Kernel {
                         for (int i = 0; i < 16; i++) {
                             String line = reader.readLine();
                             if (line == null) break;
-                            if (line.equals(marker)) return cpu;
+                            if (line.equals(marker) && MateX6Boot.singleGuest(reader.readLine())) return cpu;
                         }
                     } catch (IOException e) {
                         Log.w(TAG, "cannot confirm CPU used by the previous boot", e);

@@ -12,6 +12,7 @@
 #include <cstring>
 #include <vector>
 
+#include "cpu.h"
 #include "log.h"
 #include "vm.h"
 #include "threads.h"
@@ -164,7 +165,6 @@ class Reply {
   bool complex_ = false;
 };
 
-int ncpu() { return static_cast<int>(sysconf(_SC_NPROCESSORS_CONF)); }
 uint64_t memsize() {
   struct sysinfo si;
   sysinfo(&si);
@@ -175,9 +175,10 @@ uint64_t memsize() {
 uint32_t host_info(int32_t flavor, int32_t* out, uint32_t cap) {
   switch (flavor) {
     case 1: {  // HOST_BASIC_INFO
-      int32_t v[12] = {ncpu(), ncpu(), static_cast<int32_t>(memsize() > 0x80000000ull ? 0x80000000u : memsize()),
-                       0x0100000C, 2, 0, ncpu(), ncpu(), ncpu(), ncpu(), 0, 0};
-      uint64_t mm = memsize();
+      const auto& cpus = cpu::get();
+      const uint64_t mm = memsize();
+      int32_t v[12] = {cpus.logical, cpus.logical, static_cast<int32_t>(mm > 0x80000000ull ? 0x80000000u : mm),
+                       0x0100000C, 2, 0, cpus.physical, cpus.physical, cpus.logical, cpus.logical, 0, 0};
       memcpy(&v[10], &mm, 8);
       uint32_t n = cap < 12 ? cap : 12;
       memcpy(out, v, n * 4);

@@ -12,6 +12,7 @@
 #include "commpage.h"
 #include "darwin.h"
 #include "identity.h"
+#include "cpu.h"
 #include "log.h"
 #include "memobj.h"
 #include "proc.h"
@@ -42,7 +43,6 @@ struct Entry {
   Getter get;
 };
 
-int ncpu() { return static_cast<int>(sysconf(_SC_NPROCESSORS_CONF)); }
 int64_t memsize() {
   struct sysinfo si;
   sysinfo(&si);
@@ -116,24 +116,24 @@ const Entry kEntries[] = {
     {"kern.memorystatus_level", {0}, [] { return i32(80); }},
     {"hw.machine", {6, 1}, [] { return str(identity::get().machine); }},
     {"hw.model", {6, 2}, [] { return str(identity::get().board); }},
-    {"hw.ncpu", {6, 3}, [] { return i32(ncpu()); }},
+    {"hw.ncpu", {6, 3}, [] { return i32(cpu::get().logical); }},
     {"hw.byteorder", {6, 4}, [] { return i32(1234); }},
     {"hw.physmem", {6, 5}, [] { return i32(memsize() > 0x7fffffff ? 0x7fffffff : memsize()); }},
     {"hw.usermem", {6, 6}, [] { return i32(memsize() > 0x7fffffff ? 0x7fffffff : memsize()); }},
     {"hw.pagesize", {6, 7}, [] { return i64(16384); }},
     {"hw.memsize", {6, 24}, [] { return i64(memsize()); }},
-    {"hw.availcpu", {6, 25}, [] { return i32(ncpu()); }},
-    {"hw.activecpu", {0}, [] { return i32(ncpu()); }},
-    {"hw.physicalcpu", {0}, [] { return i32(ncpu()); }},
-    {"hw.physicalcpu_max", {0}, [] { return i32(ncpu()); }},
-    {"hw.logicalcpu", {0}, [] { return i32(ncpu()); }},
-    {"hw.logicalcpu_max", {0}, [] { return i32(ncpu()); }},
+    {"hw.availcpu", {6, 25}, [] { return i32(cpu::get().logical); }},
+    {"hw.activecpu", {0}, [] { return i32(cpu::get().logical); }},
+    {"hw.physicalcpu", {0}, [] { return i32(cpu::get().physical); }},
+    {"hw.physicalcpu_max", {0}, [] { return i32(cpu::get().physical); }},
+    {"hw.logicalcpu", {0}, [] { return i32(cpu::get().logical); }},
+    {"hw.logicalcpu_max", {0}, [] { return i32(cpu::get().logical); }},
     {"hw.cputype", {0}, [] { return i32(0x0100000C); }},
     {"hw.cpusubtype", {0}, [] { return i32(2); }},
     {"hw.cpu64bit_capable", {0}, [] { return i32(1); }},
     {"hw.cpufamily", {0}, [] { return i32(static_cast<int32_t>(0xda33d83du)); }},
     {"hw.cpusubfamily", {0}, [] { return i32(2); }},
-    {"hw.cachelinesize", {0}, [] { return i64(128); }},
+    {"hw.cachelinesize", {0}, [] { return i64(cpu::kCacheLine); }},
     {"hw.l1icachesize", {0}, [] { return i64(131072); }},
     {"hw.l1dcachesize", {0}, [] { return i64(65536); }},
     {"hw.l2cachesize", {0}, [] { return i64(4194304); }},
@@ -142,15 +142,15 @@ const Entry kEntries[] = {
     {"hw.targettype", {0}, [] { return str(identity::get().target_type); }},
     {"hw.product", {0}, [] { return str(identity::get().machine); }},
     {"hw.nperflevels", {0}, [] { return i32(1); }},
-    {"hw.perflevel0.physicalcpu", {0}, [] { return i32(ncpu()); }},
-    {"hw.perflevel0.logicalcpu", {0}, [] { return i32(ncpu()); }},
-    {"hw.perflevel0.physicalcpu_max", {0}, [] { return i32(ncpu()); }},
-    {"hw.perflevel0.logicalcpu_max", {0}, [] { return i32(ncpu()); }},
+    {"hw.perflevel0.physicalcpu", {0}, [] { return i32(cpu::get().physical); }},
+    {"hw.perflevel0.logicalcpu", {0}, [] { return i32(cpu::get().logical); }},
+    {"hw.perflevel0.physicalcpu_max", {0}, [] { return i32(cpu::get().physical); }},
+    {"hw.perflevel0.logicalcpu_max", {0}, [] { return i32(cpu::get().logical); }},
     {"hw.optional.arm64", {0}, [] { return i32(1); }},
     {"hw.optional.neon", {0}, [] { return i32(1); }},
     {"hw.optional.floatingpoint", {0}, [] { return i32(1); }},
-    {"hw.optional.armv8_crc32", {0}, [] { return i32(1); }},
-    {"hw.optional.arm.FEAT_LSE", {0}, [] { return i32(1); }},
+    {"hw.optional.armv8_crc32", {0}, [] { return i32(cpu::get().crc32); }},
+    {"hw.optional.arm.FEAT_LSE", {0}, [] { return i32(cpu::get().lse); }},
     {"hw.optional.arm.FEAT_SME", {0}, [] { return i32(0); }},
     {"hw.optional.arm.FEAT_SME2", {0}, [] { return i32(0); }},
     {"hw.optional.arm.FEAT_PAuth", {0}, [] { return i32(1); }},

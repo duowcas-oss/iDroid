@@ -13,8 +13,8 @@ import tempfile
 import zipfile
 
 PACKAGE = 'dev.matepanel.compat'
-VERSION_CODE = '5'
-VERSION_NAME = '0.5-panel920.5'
+VERSION_CODE = '7'
+VERSION_NAME = '0.5-panel920.7-cpu'
 OFFICIAL_HASH = '6e5079828526072a94c3fdef3dc7671f366d9bcd2f9b557ef8b2d9fefd0860c8'
 NATIVE = 'lib/arm64-v8a/'
 CF_OBJECTS_ASSET = 'assets/diagnostics/cfobjects'
@@ -33,6 +33,9 @@ and retries the comparison when revision 3 reported an access error.
 Diagnostic exports can include the previous failed boot's kernel log.
 Revision 5 can try a full iOS boot on one allowed CPU after the identified
 Mate X6 startup failure, and checks the guest's Home Screen result.
+Revision 7 reports the same CPU topology across Mach, sysctl and both commpages.
+An eligible failed affinity-only trial may be retried once with the corrected counts.
+This development build still lacks a guest process container policy provider.
 The stock firmware download and installation code is retained from upstream.
 The developer of this fork signed this test package independently of upstream.
 Full license and component notices are in LICENSE and NOTICES.txt.
@@ -156,8 +159,8 @@ def build(args):
     ndkbin = next((args.ndk / 'toolchains/llvm/prebuilt').iterdir()) / 'bin'
     cc = ndkbin / 'aarch64-linux-android29-clang'
     vm = software_vm_files(args.repo, args.software_vm) if args.software_vm else {}
-    version_code = '6' if vm else VERSION_CODE
-    version_name = '0.5-panel920.6-softvm' if vm else VERSION_NAME
+    version_code = VERSION_CODE
+    version_name = VERSION_NAME + ('-softvm' if vm else '')
     with tempfile.TemporaryDirectory(prefix='panel920-') as tmp:
         stage = Path(tmp)
         app = stage / 'app'
@@ -208,7 +211,7 @@ def build(args):
             target.write(cfobjects, CF_OBJECTS_ASSET)
             info = NOTICE
             if vm:
-                info += ('Revision 6 includes the optional Mate X6 software CPU backend.\n'
+                info += ('This build includes the optional Mate X6 software CPU backend.\n'
                          'The 24B156 reference stopped during container policy initialization.\n'
                          'See softvm/notices in this APK for its component sources.\n')
             target.writestr('assets/COMPAT-BUILD.txt', info)
@@ -261,13 +264,15 @@ def build(args):
                            b'/private/var/tmp/', b'panel920-cfobjects-', b'create-fixture', b'copy-fixture',
                            b'ikernel-previous-failed-boot.log', b'.failed-boot-',
                            b'ICL-AL20', b'mate-x6-system-boot', b'panel920: Mate X6 whole-system CPU trial ',
+                           b'topologyVersion', b'ikernel: guest CPUs logical=1 physical=1',
                            b'ikernel: fatal guest breakpoint (/sbin/launchd pid 1): '):
                 if marker not in code:
                     raise ValueError(f'Expected compatibility code missing from DEX: {marker!r}')
             if b'/usr/local/libexec/panel920/cfobjects' in code:
                 raise ValueError('DEX still uses the old guest system path for the CoreFoundation workload')
             kernel = final.read(NATIVE + 'libikernel.so')
-            for marker in (b'ikernel: fatal guest breakpoint (', b'ikernel: host CPU affinity set to '):
+            for marker in (b'ikernel: fatal guest breakpoint (', b'ikernel: host CPU affinity set to ',
+                           b'ikernel: guest CPUs logical=%d physical=%d'):
                 if marker not in kernel:
                     raise ValueError(f'Expected kernel feature missing: {marker!r}')
         print(f'{digest(args.out.read_bytes())}  {args.out.name}')

@@ -158,11 +158,14 @@ final class CfWorkload {
             String target = "ikernel: fatal guest breakpoint (" + guest
                     + " pid 100): CoreFoundation+0xc9ac, BRK #0xc470";
             boolean matchingLocation = false;
-            for (String line : new String(bytes, StandardCharsets.UTF_8).split("\n")) {
+            String[] lines = new String(bytes, StandardCharsets.UTF_8).split("\n");
+            for (int i = 0; i < lines.length; i++) {
+                String line = lines[i];
                 if (line.equals(target)) matchingLocation = true;
                 if (line.startsWith(AFFINITY)) {
                     try {
-                        cpu = Integer.parseInt(line.substring(AFFINITY.length()));
+                        cpu = i + 1 < lines.length && MateX6Boot.singleGuest(lines[i + 1])
+                                ? Integer.parseInt(line.substring(AFFINITY.length())) : -1;
                     } catch (NumberFormatException e) {
                         cpu = -1;
                     }
